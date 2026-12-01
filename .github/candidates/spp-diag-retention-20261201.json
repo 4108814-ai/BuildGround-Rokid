@@ -1,0 +1,24 @@
+{
+  "sha256": "97feeb81eddae0ccd1179a53d5786a5163852bdfd315c5c4042631cdd78bb317",
+  "applies_after": [
+    "nexus-spp-diagnostic.patch 54e6f1f76de0666a10b0e6c7add0cda07c0302b374f20f888615a32cb5ee864e",
+    "nexus-spp-session-recovery-20261112.patch 0f405f9f4abd096ce5d5f6b0a465185c2b4eb5e38bb13e78845a1c2b008a3162"
+  ],
+  "line_endings": "LF; hashes are of LF-normalized files",
+  "files": {
+    "shared/src/main/java/com/anezium/rokidbus/shared/SppDiagnostics.kt": {
+      "before": "5cb4765a870e115382eba1416fb34aa0ee2ad6a30e81b628c82fd05d6dd7c8cc",
+      "after": "8175e218d34323c90b12603d14d1ef86cd5fa346285e74535ade5aa98c3a7c20"
+    },
+    "shared/src/test/java/com/anezium/rokidbus/shared/SppDiagnosticsTest.kt": {
+      "before": "dd250993e6cbcb46d06c4eb4bab0d30f5a0744c812d06e72f31236a5667744ff",
+      "after": "009cd933ab474033da6f59cda4d72e0b15cb2c3917a7db9ff3456cabeb52ee47"
+    }
+  },
+  "build_label": "SPP_DIAG_02_20261201",
+  "ttl_ms": 43200000,
+  "limit_rows": 64,
+  "max_bytes": 24576,
+  "local_verification": "shared SppDiagnosticsTest 17/17; :phone-hub/:glasses-hub compileDebugKotlin exit 0 (offline, 2026-12-01)",
+  "hardware_validation": "NOT_RUN"
+}

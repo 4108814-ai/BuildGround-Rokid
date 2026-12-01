@@ -1,0 +1,14 @@
+// Writes the Kotlin compiler classpath that the build already resolved for :phone-hub
+// to the file named by -PkotlinCompilerClasspathOut. Downloads no extra artifacts.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject.project(':phone-hub')
+    p.tasks.register('writeKotlinCompilerClasspath') {
+        def cp = p.configurations.getByName('kotlinCompilerClasspath')
+        def out = p.providers.gradleProperty('kotlinCompilerClasspathOut')
+        doLast {
+            def files = cp.files.collect { it.absolutePath }
+            assert files.any { new File(it).name.startsWith('kotlin-compiler-embeddable-') }
+            new File(out.get()).text = files.join(File.pathSeparator)
+        }
+    }
+}

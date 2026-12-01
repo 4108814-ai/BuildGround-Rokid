@@ -1,0 +1,43 @@
+{
+  "note": "All hashes are SHA-256 of LF-normalized file bytes, as produced on the Linux CI runner. spp-session-recovery-20261112.json keeps raw Windows-composite hashes and is provenance only.",
+  "session_patch_sha256": "0f405f9f4abd096ce5d5f6b0a465185c2b4eb5e38bb13e78845a1c2b008a3162",
+  "retention_patch_sha256": "97feeb81eddae0ccd1179a53d5786a5163852bdfd315c5c4042631cdd78bb317",
+  "cross_checks": {
+    "SppServerManager.kt before": "equals spp-diagnostic-source-verification.json sha256",
+    "BusHubService.kt before": "equals spp-diagnostic-source-verification.json sha256",
+    "SppSessionOwner.kt before": "equals SPP v2 check in diagnostic workflow",
+    "SppClientSessionOwner.kt before": "equals Phone ownership check in diagnostic workflow"
+  },
+  "files": {
+    "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/SppServerManager.kt": {
+      "layer": "session",
+      "before": "78fa8190ef8524af46db1ba3a6f3621b2a35db5a0cde5be4007d081ae8edfedc",
+      "after": "e5794c51e7054069a8996554a6117e6a40d3bc422c27232bcf2bd095b5a3d358"
+    },
+    "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/SppSessionOwner.kt": {
+      "layer": "session",
+      "before": "48272f77504162a8d00f6ea4f25d184100606dc8e7b1fb6b8ecfb84d11367686",
+      "after": "de4347946055d32e78cc23bc8cc96de53aab1676cc76b41deb75f2b2d64d82de"
+    },
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt": {
+      "layer": "session",
+      "before": "6decb685abe1fed93d84abc96ea1f2366926c9e9b6ec34a5f6f52822efa030b2",
+      "after": "1b0de1b64542517afd0e8f1370e10c597e1e3a6f1391e5fda5a59195450a4067"
+    },
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/SppClientSessionOwner.kt": {
+      "layer": "session",
+      "before": "87b88ccc4bf052f18db9cc6fc2418c47b7bc46e401f0be8bb436999b24a9b61d",
+      "after": "659ffd7fb259ea5b7ba3d31c6c66a4738c9896873de44972d8635f694ce1be0e"
+    },
+    "shared/src/main/java/com/anezium/rokidbus/shared/SppDiagnostics.kt": {
+      "layer": "retention",
+      "before": "5cb4765a870e115382eba1416fb34aa0ee2ad6a30e81b628c82fd05d6dd7c8cc",
+      "after": "8175e218d34323c90b12603d14d1ef86cd5fa346285e74535ade5aa98c3a7c20"
+    },
+    "shared/src/test/java/com/anezium/rokidbus/shared/SppDiagnosticsTest.kt": {
+      "layer": "retention",
+      "before": "dd250993e6cbcb46d06c4eb4bab0d30f5a0744c812d06e72f31236a5667744ff",
+      "after": "009cd933ab474033da6f59cda4d72e0b15cb2c3917a7db9ff3456cabeb52ee47"
+    }
+  }
+}

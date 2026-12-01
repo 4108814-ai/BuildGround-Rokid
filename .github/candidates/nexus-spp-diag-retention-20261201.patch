@@ -1,0 +1,44 @@
+diff --git a/shared/src/main/java/com/anezium/rokidbus/shared/SppDiagnostics.kt b/shared/src/main/java/com/anezium/rokidbus/shared/SppDiagnostics.kt
+index fa653f2..8903201 100644
+--- a/shared/src/main/java/com/anezium/rokidbus/shared/SppDiagnostics.kt
++++ b/shared/src/main/java/com/anezium/rokidbus/shared/SppDiagnostics.kt
+@@ -10,8 +10,11 @@ object SppDiagnostics {
+     const val RESULT = PREFIX + "result"
+     const val LIMIT = 64
+     const val MAX_BYTES = 24 * 1024
+-    const val TTL = 5 * 60_000L
+-    const val BUILD = "SPP_DIAG_01_20261101"
++    // Rows must outlive the process that wrote them: a dead link is usually noticed and the app
++    // reopened minutes later, and the new process can only explain the failure from rows left
++    // by the previous epoch. Still bounded by LIMIT rows and MAX_BYTES.
++    const val TTL = 12 * 60 * 60_000L
++    const val BUILD = "SPP_DIAG_02_20261201"
+     enum class Event {
+         PROCESS, DIAGNOSTIC_OPEN, SERVICE_CREATE, FOREGROUND_READY, FOREGROUND_ERROR, SERVICE_START, SERVICE_DESTROY,
+         CORE_REQUEST, CORE_STARTED, CORE_WAIT_UNLOCK, FOLDED, UNFOLDED, FOLD_UNKNOWN, WORN, REMOVED, WEAR_UNKNOWN, TRANSPORT_WAKE, START_REQUEST,
+diff --git a/shared/src/test/java/com/anezium/rokidbus/shared/SppDiagnosticsTest.kt b/shared/src/test/java/com/anezium/rokidbus/shared/SppDiagnosticsTest.kt
+index 176bc3c..6180591 100644
+--- a/shared/src/test/java/com/anezium/rokidbus/shared/SppDiagnosticsTest.kt
++++ b/shared/src/test/java/com/anezium/rokidbus/shared/SppDiagnosticsTest.kt
+@@ -45,6 +45,21 @@ class SppDiagnosticsTest {
+             val seq=ring.snapshot().first.map{it.seq};assertEquals(seq.size,seq.toSet().size)
+         } finally {pool.shutdownNow()}
+     }
++    @Test fun priorEpochSurvivesManualRecoveryDelay() {
++        // The owner notices a dead link and reopens Nexus minutes later; the journal must still
++        // show how the previous process ended when it is read from the new process.
++        val died=SppDiagnostics.Row(other,9,1000,1,SppDiagnostics.Event.SESSION_READY,3,SppDiagnostics.Error.NONE)
++        val reopenedAt=1000L+6*60_000L
++        val restored=SppDiagnostics.decode(SppDiagnostics.encode(listOf(died)),reopenedAt)
++        val ring=SppDiagnosticRing(token,{reopenedAt},{2},restored);ring.record(SppDiagnostics.Event.PROCESS)
++        assertEquals(listOf(other,token),ring.snapshot().first.map{it.epoch})
++        val reply=payload().put("capturedAt",reopenedAt).put("rows",SppDiagnostics.encode(ring.snapshot().first))
++        assertEquals(2,SppDiagnostics.validate(reply,token).getJSONArray("rows").length())
++    }
++    @Test fun retentionRemainsBoundedInTime() {
++        val old=SppDiagnostics.Row(other,1,1000,1,SppDiagnostics.Event.ACCEPT_WAIT,1,SppDiagnostics.Error.NONE)
++        assertTrue(SppDiagnostics.decode(SppDiagnostics.encode(listOf(old)),1000L+13*3_600_000L).isEmpty())
++    }
+     @Test fun strictRoundTrip() {assertEquals("ACCEPT_WAIT",SppDiagnostics.validate(payload(),token).getString("listenerStage"))}
+     @Test fun rejectsArbitraryFields() {rejected{SppDiagnostics.validate(payload().put("address","private"),token)}}
+     @Test fun rejectsArbitraryEventText() {
