@@ -1,4 +1,4 @@
-name: BuildGround SPP diagnostic signed pair
+name: BuildGround Relay 1.2.9 signed candidate (lost notice recovery)
 on:
   workflow_dispatch:
 
@@ -6,293 +6,43 @@ permissions:
   contents: read
 
 concurrency:
-  group: buildground-spp-diagnostic-pair
+  group: buildground-relay-129-candidate
   cancel-in-progress: false
 
 jobs:
   candidate:
-    if: github.repository == '4108814-ai/BuildGround-Rokid' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    if: github.repository == '4108814-ai/BuildGround-Rokid' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/candidate/relay-129-lost-notice-20261202' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
-        working-directory: RokidNexus
     steps:
-      - name: Check out exact Phone baseline
+      - name: Check out published Relay 1.2.8 scripts
         uses: actions/checkout@v6
         with:
-          ref: 060797bbae975e95ca6a22c88378e6fadec58640
+          ref: 47315b87d7ba7045dba1eb73ef2cc80b4c07b768
+          path: BuildGround
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+          sparse-checkout-cone-mode: false
+
+      - name: Check out candidate inputs from this exact commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: RelayInputs
+          persist-credentials: false
+          sparse-checkout: |
+            .github/candidates/relay-lost-notice-20261202.patch
+            .github/candidates/relay-129-20261202.json
+          sparse-checkout-cone-mode: false
+
+      - name: Check out exact upstream Relay 1.2.1 baseline
+        uses: actions/checkout@v6
+        with:
+          repository: Anezium/Rokid-Nexus
+          ref: be1bb54a2cbdbc6655011e242fa931910abcb090
           path: RokidNexus
           persist-credentials: false
-
-      - name: Check out reviewed patch only
-        uses: actions/checkout@v6
-        with:
-          ref: 0552dad2d93d2c070a7ffb653c1550d37c15382f
-          path: CandidatePatch
-          persist-credentials: false
-          sparse-checkout: |
-            .github/candidates/nexus-phone-local-apk.patch
-            .github/candidates/nexus-phone-spp-session-owner.patch
-            .github/candidates/SppPhoneRegression.kt
-            .github/candidates/nexus-phone-cxr-fold.patch
-            .github/candidates/CxrFoldRecoveryRegression.kt
-            .github/candidates/CxrFoldWakeRegression.kt
-            .github/candidates/nexus-phone-single-owner.patch
-            .github/candidates/CxrOwnerLifecycleRegression.kt
-            .github/candidates/nexus-spp-diagnostic.patch
-            .github/candidates/verify-spp-diagnostic-artifact.py
-            .github/candidates/spp-diagnostic-source-verification.json
-            .github/candidates/diagnostic_apk_manifest_guard.py
-            .github/candidates/diagnostic-baseline-manifests.json
-          sparse-checkout-cone-mode: false
-
-      - name: Check out CxrGlobal 0.2.3
-        uses: actions/checkout@v6
-        with:
-          repository: Anezium/CxrGlobal
-          ref: bfc3fab18268d6dd4b2c371416189cb19610b631
-          path: CxrGlobal
-          persist-credentials: false
-
-      - name: Check out pinned generated Glasses source
-        uses: actions/checkout@v6
-        with:
-          ref: 5fc9338668c18f6bdfab5ebdffbf602e57c96e14
-          path: GlassesSource
-          persist-credentials: false
-
-      - name: Check out reviewed Glasses SPP NAV inputs
-        uses: actions/checkout@v6
-        with:
-          ref: 6f84ccdec3d20ee8e3444666c54e64eaedd50960
-          path: GlassesPatch
-          persist-credentials: false
-          sparse-checkout: |
-            .github/candidates/nexus-spp-v2.patch
-            .github/candidates/nexus-launcher-navigation.patch
-            .github/candidates/LauncherRegression.kt
-          sparse-checkout-cone-mode: false
-
-      - name: Verify and apply exact generated Phone candidate
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = 060797bbae975e95ca6a22c88378e6fadec58640
-          python - <<'PY'
-          import hashlib, pathlib
-          p = pathlib.Path('../CandidatePatch/.github/candidates/nexus-phone-local-apk.patch')
-          assert hashlib.sha256(p.read_bytes()).hexdigest() == 'ba6b561256d1571254539795d41ca7415598e09cef5cca336fbb5704900f9308'
-          PY
-          git apply --check ../CandidatePatch/.github/candidates/nexus-phone-local-apk.patch
-          git apply ../CandidatePatch/.github/candidates/nexus-phone-local-apk.patch
-          python - <<'PY'
-          import hashlib, pathlib, subprocess, xml.etree.ElementTree as ET
-          expected = {
-              "phone-hub/build.gradle.kts": "fde50287f83b83b25c86eadbf98879e85a2fb049180a0840508e2f23370e04ea",
-              "phone-hub/src/main/AndroidManifest.xml": "957526ff227ecaeab31b2e4fa9999abeee4df8c451445313b3167355519d477f",
-              "phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt": "43eff11b423d4892703032b675cf6b8959a98e339ba5792daeedb8d2fdc2e6d1",
-              "phone-hub/src/main/java/com/anezium/rokidbus/phone/HttpProxyPolicy.kt": "cf562566e730c1ca139645e07ec8f6655afb9482c3bce7afdc48cbedabd331e5",
-              "phone-hub/src/main/java/com/anezium/rokidbus/phone/LocalGlassesApkActivity.kt": "7e28433641141f533fd81a11baa4d5fb9ae5b79644d62b96f3a25a8711fa99b2",
-              "phone-hub/src/main/java/com/anezium/rokidbus/phone/LocalGlassesApkPolicy.kt": "82133a18f1e2833a020c676ff6d8cab1125fd053b0c0700d89f4ee989f39f34c",
-              "phone-hub/src/main/java/com/anezium/rokidbus/phone/LocalGlassesApkStore.kt": "69ec5a7fd25b3f7781caf72442fce1939937231f44492bb2fbc628570fbf4e30",
-              "phone-hub/src/main/java/com/anezium/rokidbus/phone/PluginGuardianPolicy.kt": "21c7a956116766254ccd05242eca3d05e955b2b4a900f34467c9b63a117e840a",
-              "phone-hub/src/main/java/com/anezium/rokidbus/phone/SettingsActivity.kt": "98944293e065706b180112a8319a3fc6a0ccad91128c40846d911a56ab803543",
-              "phone-hub/src/test/java/com/anezium/rokidbus/phone/HttpProxyPolicyTest.kt": "b0501f01f2b2fabb647a0dd1bf73f2d009cc348cdb619c9f983b78b182d59642",
-              "phone-hub/src/test/java/com/anezium/rokidbus/phone/LocalGlassesApkPolicyTest.kt": "b43b30b9572a17a948b7b7d0b781b3810d2e66b5ce57f9fc4494b7a1296a8eb1",
-              "phone-hub/src/test/java/com/anezium/rokidbus/phone/LocalGlassesTransferBoundaryTest.kt": "b0c3e5751983d357bbea081d880ab446562d600b4f7780f4e2360b2aacb458a9",
-              "phone-hub/src/test/java/com/anezium/rokidbus/phone/PluginGuardianCoordinatorTest.kt": "fec575bdc7c0ce2f7f9077a1898f8d2564b95c303334165ce4cd8e454f02e2d5",
-              "phone-hub/src/test/java/com/anezium/rokidbus/phone/PluginGuardianPolicyTest.kt": "f0d77f22982079e2ea0011f6ddef83a161bbcd568e82c8ee1887851182bb1a48"
-          }
-          for name, sha in expected.items():
-              assert hashlib.sha256(pathlib.Path(name).read_bytes().replace(b'\r\n', b'\n')).hexdigest() == sha, name
-          before = ET.fromstring(subprocess.check_output(['git', 'show', 'HEAD:phone-hub/src/main/AndroidManifest.xml']))
-          after = ET.parse('phone-hub/src/main/AndroidManifest.xml').getroot()
-          assert [x.attrib for x in before.findall('uses-permission')] == [x.attrib for x in after.findall('uses-permission')]
-          print('Exact 14-file generated Phone candidate verified; permissions unchanged.')
-          PY
-          python - <<'PY'
-          import hashlib, pathlib
-          patch = pathlib.Path('../CandidatePatch/.github/candidates/nexus-phone-spp-session-owner.patch')
-          assert hashlib.sha256(patch.read_bytes()).hexdigest() == 'b6135691227de68fb420e4352c746439cc36023042533deeb5294ee7dc884cc5'
-          PY
-          git apply --check ../CandidatePatch/.github/candidates/nexus-phone-spp-session-owner.patch
-          git apply ../CandidatePatch/.github/candidates/nexus-phone-spp-session-owner.patch
-          python - <<'PY'
-          import hashlib, pathlib, json
-          expected = {"phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt":"513d2e079dab0427f32c857ef4682594a7c357116398d44f17d0aadf438e66fd","phone-hub/src/main/java/com/anezium/rokidbus/phone/SppClientSessionOwner.kt":"87b88ccc4bf052f18db9cc6fc2418c47b7bc46e401f0be8bb436999b24a9b61d"}
-          for name, digest in expected.items():
-              assert hashlib.sha256(pathlib.Path(name).read_bytes().replace(b'\r\n',b'\n')).hexdigest() == digest, name
-          regression = pathlib.Path('../CandidatePatch/.github/candidates/SppPhoneRegression.kt')
-          assert hashlib.sha256(regression.read_bytes()).hexdigest() == 'e659d329a169c54f56f09d31462f049390798388a8ff6bffdd9c3ed2dedf7e35'
-          p = pathlib.Path('phone-hub/src/main/assets/buildground-spp-phone-candidate.json')
-          p.parent.mkdir(parents=True,exist_ok=True)
-          p.write_text(json.dumps({'build_label':'SPP-PHONE-20261031-01','source_commit':'81e797dd674ac8277897891c33c7570a58f5b9ef','patch_sha256':'b6135691227de68fb420e4352c746439cc36023042533deeb5294ee7dc884cc5','call':'UNSUPPORTED'})+'\n',encoding='utf-8')
-          print('Exact Phone SPP ownership source verified; original candidate and permissions preserved.')
-          PY
-          grep -F 'applicationId = "com.anezium.rokidbus.phone"' phone-hub/build.gradle.kts
-          grep -F 'versionCode = 10426' phone-hub/build.gradle.kts
-          grep -F 'versionName = "1.4.26"' phone-hub/build.gradle.kts
-          test -z "$(git status --porcelain | awk '{print $2}' | grep -v '^phone-hub/' || true)"
-
-      - name: Verify and apply reviewed Phone and CXR fold recovery
-        run: |
-          set -euo pipefail
-          test "$(git -C ../CxrGlobal rev-parse HEAD)" = bfc3fab18268d6dd4b2c371416189cb19610b631
-          python - <<'PY'
-          import pathlib,hashlib
-          base=pathlib.Path('../CandidatePatch/.github/candidates')
-          checks={'nexus-phone-cxr-fold.patch':'a831e04ad85b8f6621d5c4ab0ac5eee8968f2fca0a0a457a62196f6022172fa9','CxrFoldRecoveryRegression.kt':'001f14baf824618a977f66442fa9d27e9892c24f18a6df0ee1a46e4d778cc752','CxrFoldWakeRegression.kt':'39e1579cbbf25f2c5eea4807c0f2b6846b9212c4e0bc1151a65658fbd5b3603c'}
-          for name,digest in checks.items(): assert hashlib.sha256((base/name).read_bytes()).hexdigest()==digest,name
-          old=pathlib.Path('../CxrGlobal/lib/src/main/java/com/example/cxrglobal/CXRLink.kt')
-          assert hashlib.sha256(old.read_bytes().replace(b'\r\n',b'\n')).hexdigest()=='435c717046b29a41b8550d86aebb2dffff1fe27d118c1d81e96fdd825ff55af4'
-          patch=(base/'nexus-phone-cxr-fold.patch').read_text()
-          assert [line for line in patch.splitlines() if line.startswith('+++ ')]==['+++ b/phone/phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt','+++ b/CxrGlobal/lib/src/main/java/com/example/cxrglobal/CXRLink.kt']
-          PY
-          git apply -p2 --check --include='phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt' ../CandidatePatch/.github/candidates/nexus-phone-cxr-fold.patch
-          git apply -p2 --include='phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt' ../CandidatePatch/.github/candidates/nexus-phone-cxr-fold.patch
-          git -C ../CxrGlobal apply -p2 --check --include='lib/src/main/java/com/example/cxrglobal/CXRLink.kt' ../CandidatePatch/.github/candidates/nexus-phone-cxr-fold.patch
-          git -C ../CxrGlobal apply -p2 --include='lib/src/main/java/com/example/cxrglobal/CXRLink.kt' ../CandidatePatch/.github/candidates/nexus-phone-cxr-fold.patch
-          python - <<'PY'
-          import pathlib,hashlib,json
-          checks={'phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt':'87278986e646a1309bc14b50a9693057d2d7e6ae159725c24b281b744582285b','../CxrGlobal/lib/src/main/java/com/example/cxrglobal/CXRLink.kt':'f566d016b54b56db1f5deeaf503466f267a2887c83e0c08e2a6bbc057e0fab00','phone-hub/src/main/java/com/anezium/rokidbus/phone/SppClientSessionOwner.kt':'87b88ccc4bf052f18db9cc6fc2418c47b7bc46e401f0be8bb436999b24a9b61d'}
-          for name,digest in checks.items(): assert hashlib.sha256(pathlib.Path(name).read_bytes().replace(b'\r\n',b'\n')).hexdigest()==digest,name
-          label={'build_label':'CONTROL-FIX-03-20261101','source_commit':'81e797dd674ac8277897891c33c7570a58f5b9ef','fold_patch_sha256':'a831e04ad85b8f6621d5c4ab0ac5eee8968f2fca0a0a457a62196f6022172fa9','spp_patch_sha256':'b6135691227de68fb420e4352c746439cc36023042533deeb5294ee7dc884cc5','call':'UNSUPPORTED'}
-          pathlib.Path('phone-hub/src/main/assets/buildground-spp-phone-candidate.json').write_text(json.dumps(label)+'\n',encoding='utf-8')
-          print('Exact Phone and CXR fold patches verified; session ownership preserved.')
-          PY
-          test "$(git -C ../CxrGlobal diff --name-only)" = lib/src/main/java/com/example/cxrglobal/CXRLink.kt
-
-      - name: Verify and apply single-owner independent Control recovery
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import pathlib,hashlib
-          base=pathlib.Path('../CandidatePatch/.github/candidates')
-          for name,digest in {'nexus-phone-single-owner.patch':'183291fd7d710ead8dcc491c23ee9bfb4608a4fb4e1989fe5a032b2d39964524','CxrOwnerLifecycleRegression.kt':'25a5b1f9bed7e43e0077087c41b9cc0b1b7c75fcad00c22d08230567b0184799'}.items():
-              assert hashlib.sha256((base/name).read_bytes()).hexdigest()==digest,name
-          names=[line for line in (base/'nexus-phone-single-owner.patch').read_text().splitlines() if line.startswith('+++ ')]
-          assert names==['+++ b/CxrGlobal/lib/src/main/java/com/example/cxrglobal/CXRLink.kt','+++ b/CxrGlobal/lib/src/main/java/com/example/cxrglobal/CxrBindingOwner.kt','+++ b/phone/phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt','+++ b/phone/phone-hub/src/main/java/com/anezium/rokidbus/phone/CxrRecoveryPolicy.kt']
-          PY
-          git apply -p2 --check --include='phone-hub/src/main/java/com/anezium/rokidbus/phone/*' ../CandidatePatch/.github/candidates/nexus-phone-single-owner.patch
-          git apply -p2 --include='phone-hub/src/main/java/com/anezium/rokidbus/phone/*' ../CandidatePatch/.github/candidates/nexus-phone-single-owner.patch
-          git -C ../CxrGlobal apply -p2 --check --include='lib/src/main/java/com/example/cxrglobal/*' ../CandidatePatch/.github/candidates/nexus-phone-single-owner.patch
-          git -C ../CxrGlobal apply -p2 --include='lib/src/main/java/com/example/cxrglobal/*' ../CandidatePatch/.github/candidates/nexus-phone-single-owner.patch
-          python - <<'PY'
-          import pathlib,hashlib,json
-          checks={'phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt':'00e570e987715f73cb4b65860d70609349af5de30c0f95c4d1d24a94b3d2d459','phone-hub/src/main/java/com/anezium/rokidbus/phone/CxrRecoveryPolicy.kt':'ff20446d25c38f4827371cdd8d6a69f1751cfbefbf901493906edaeeb279cd45','../CxrGlobal/lib/src/main/java/com/example/cxrglobal/CXRLink.kt':'ed8d5a1905ad12eac1c2c26b33acfd865a83af13f10a90a337a9f891a54b6a73','../CxrGlobal/lib/src/main/java/com/example/cxrglobal/CxrBindingOwner.kt':'03324828c4d102acd420edd1b5d988bad2a53c4378b88faa152b4b2b82768338','phone-hub/src/main/java/com/anezium/rokidbus/phone/SppClientSessionOwner.kt':'87b88ccc4bf052f18db9cc6fc2418c47b7bc46e401f0be8bb436999b24a9b61d'}
-          for name,digest in checks.items():assert hashlib.sha256(pathlib.Path(name).read_bytes().replace(b'\r\n',b'\n')).hexdigest()==digest,name
-          label={'build_label':'CONTROL-FIX-03-20261101','source_commit':'81e797dd674ac8277897891c33c7570a58f5b9ef','owner_patch_sha256':'183291fd7d710ead8dcc491c23ee9bfb4608a4fb4e1989fe5a032b2d39964524','fold_patch_sha256':'a831e04ad85b8f6621d5c4ab0ac5eee8968f2fca0a0a457a62196f6022172fa9','spp_patch_sha256':'b6135691227de68fb420e4352c746439cc36023042533deeb5294ee7dc884cc5','call':'UNSUPPORTED'}
-          pathlib.Path('phone-hub/src/main/assets/buildground-spp-phone-candidate.json').write_text(json.dumps(label)+'\n',encoding='utf-8')
-          print('Exact single owner and independent Control source verified; SPP ownership preserved.')
-          PY
-
-      - name: Reproduce and verify exact generated candidate
-        working-directory: GlassesSource
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = 5fc9338668c18f6bdfab5ebdffbf602e57c96e14
-          python .github/scripts/apply-buildground-lifecycle-1418.py
-          python .github/scripts/apply-buildground-native-recording-1420.py
-          python .github/scripts/apply-buildground-native-recording-1421.py
-          python .github/scripts/apply-buildground-native-recording-1422.py
-          python .github/scripts/apply-buildground-notice-viewport-1423.py
-          python .github/scripts/apply-buildground-notice-wake-1424.py
-          python .github/scripts/apply-buildground-autostart-1425.py
-          python .github/scripts/apply-buildground-autostart-1426.py
-          python .github/scripts/apply-buildground-bootkeeper-1427.py
-          python .github/scripts/apply-buildground-bootkeeper-1428.py
-          python .github/scripts/apply-buildground-spp-keeper-1429.py
-          python .github/scripts/apply-buildground-recorder-wave-1430.py
-          python - <<'PY'
-          import hashlib, pathlib
-          expected = (
-          {
-              "glasses-hub/build.gradle.kts": "5c8c1a77fc389f0cc43b7c8feaf7ada2c83b82e7d9788e13b6de51290e1d5ae1",
-              "glasses-hub/src/main/AndroidManifest.xml": "8d8fecff2207e47e926863c7b4879d9a60338ccbf10cbd2654a2e97cb4bdacd9",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/BootReceiver.kt": "19ab51ace2004efb7e5f9362205410bf7a94351b86bc1a65687475196fce7278",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/BusHubService.kt": "ebf981573c056aa5422328aa4f14ce32985ca61950e520e9a5104518bb942ad4",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/DisplayWakePolicy.kt": "7a217edb3eacfa093ed953a39f0cf85bde768b91bf3369a78ec8cc7d084cb82b",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/GlassesHub.kt": "4ad5287a5f96296f1cb4d6b5ed888cbc23f650669c704c3d8b294532b9c821aa",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/GlassesLifecycleReceiver.kt": "25e345b1c87b065be7a8d20c46ae1494658ae1fc8ab54ac9a6d8e5c93d7c65b3",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/MainActivity.kt": "a2e8ced0ea9444f1b11dbbe1ad47c23bc1613d278ff5410afccd26c59786786f",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/NexusRemoteInputMethodService.kt": "30766460078df21e37e2ed384d5ef0d3611a2b4cff3fbb747e2f96020950f4dc",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/NoticeOverlayRenderer.kt": "af779f65fdf9142e1eca7b702f856e4bb7ccd539882bae8faa8153a0b63daa37",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/RokidBusAccessibilityService.kt": "34fb9e7ebe0abf45963447ff4f3c8d7532d500d30037d92de1c6450d7ba16bbf",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/RokidNativeRecordingController.kt": "a2bd67dbb7d6f87dcf37d554238e3eda1922f7b0b9a05bfffed3b838faf5cb9a",
-              "glasses-hub/src/test/java/com/anezium/rokidbus/glasses/DisplayWakePolicyTest.kt": "a813c2e23e598e771f4ab8d34fbc7fdfeaa37bdb84edfb3aefe2a48905d81a67",
-              "glasses-hub/src/test/java/com/anezium/rokidbus/glasses/NoticeStateMachineTest.kt": "4ea394bfdcd813a98c6cb0fa84ee6c963800f052a55d12be875fca8b2373c3b9",
-              "glasses-hub/src/main/java/com/anezium/rokidbus/glasses/TransportWakeReceiver.kt": "00b6ea4fecf7ad31d392d69d0193a38ff88e7384da685caea538b52a029ea91b",
-              "glasses-hub/src/test/java/com/anezium/rokidbus/glasses/TransportWakeSignalTest.kt": "c207bdbab3f787ff98a169fd1a6c6496a76bd17777217614a4bcc848941d88df"
-          }
-          )
-          for name, digest in expected.items():
-              data = pathlib.Path(name).read_bytes().replace(b'\r\n', b'\n')
-              assert hashlib.sha256(data).hexdigest() == digest, name
-          patch = pathlib.Path('../GlassesPatch/.github/candidates/nexus-spp-v2.patch')
-          assert len(patch.read_bytes()) == 5557
-          assert hashlib.sha256(patch.read_bytes()).hexdigest() == 'e63556b475fd7eb04a40f9838f409e6b90f4f3f3e89b8037374a91d8073a4d53'
-          print('Generated 14 tracked edits and 2 added files match reviewed source (LF-normalized).')
-          PY
-          git apply --check ../GlassesPatch/.github/candidates/nexus-spp-v2.patch
-          git apply ../GlassesPatch/.github/candidates/nexus-spp-v2.patch
-          printf '%s\n' \
-            '868d474f3d3c72abca5768971ef7b7f76b80be52cde6add0f1f8fed55420f32f  glasses-hub/src/main/java/com/anezium/rokidbus/glasses/SppServerManager.kt' \
-            '48272f77504162a8d00f6ea4f25d184100606dc8e7b1fb6b8ecfb84d11367686  glasses-hub/src/main/java/com/anezium/rokidbus/glasses/SppSessionOwner.kt' | sha256sum --check
-          python - <<'PY'
-          import hashlib, pathlib
-          patch = pathlib.Path('../GlassesPatch/.github/candidates/nexus-launcher-navigation.patch')
-          assert hashlib.sha256(patch.read_bytes()).hexdigest() == '2a25030ecaa5ef977de738f02ce2d82c3e7a59b748a431ff77c9e3e739841a0f'
-          PY
-          git apply --check ../GlassesPatch/.github/candidates/nexus-launcher-navigation.patch
-          git apply ../GlassesPatch/.github/candidates/nexus-launcher-navigation.patch
-          python - <<'PY'
-          import hashlib, pathlib, json
-          expected = {"glasses-hub/src/main/java/com/anezium/rokidbus/glasses/MainActivity.kt":"af63ca7ddf5a98ac548d8dd11d2cc77c16a336654afb3838f47f88fb7e1df8c4","glasses-hub/src/main/java/com/anezium/rokidbus/glasses/LauncherOverlayRenderer.kt":"4a56c9847f4f3f47704fe8b9147c2c1961c0fbb8b119515f5c8270840558df04","glasses-hub/src/main/java/com/anezium/rokidbus/glasses/RokidBusAccessibilityService.kt":"76c798653253a36abbc4e72af0849cb1ec18493e35b3bde88b329d179744f515","glasses-hub/src/main/java/com/anezium/rokidbus/glasses/LauncherListDelivery.kt":"0d41c01a8f4d08f36b4224143728b39b05eb76a851c738f61d782d81ac1872ce","glasses-hub/src/main/java/com/anezium/rokidbus/glasses/LauncherNavigationTrace.kt":"02a0ee8fb8ddc0c1183e2620ee9b656093256ec81df0add28a476d925c0b87e8","glasses-hub/src/main/java/com/anezium/rokidbus/glasses/LauncherNavigationDiagnostics.kt":"c60973c04db3a82e7a22a8583b140f12a877c37248f3e07705f0dc8c11567288"}
-          for name, digest in expected.items():
-              assert hashlib.sha256(pathlib.Path(name).read_bytes().replace(b'\r\n', b'\n')).hexdigest() == digest, name
-          regression = pathlib.Path('../GlassesPatch/.github/candidates/LauncherRegression.kt')
-          assert hashlib.sha256(regression.read_bytes()).hexdigest() == '308aed340c0991d11d65ec6ef35002628ada0b0b6361d26ef741e9b06bdfb2d7'
-          out = pathlib.Path('glasses-hub/src/main/assets/buildground-candidate.json')
-          out.parent.mkdir(parents=True, exist_ok=True)
-          out.write_text(json.dumps({'build_label':'NAV-20261031-01','source_commit':'6f84ccdec3d20ee8e3444666c54e64eaedd50960','navigation_patch_sha256':'2a25030ecaa5ef977de738f02ce2d82c3e7a59b748a431ff77c9e3e739841a0f','call':'UNSUPPORTED'}) + '\n', encoding='utf-8')
-          print('SPP v2 and generated runtime preserved; six navigation source hashes verified.')
-          PY
-          grep -F 'applicationId = "com.anezium.rokidbus.glasses"' glasses-hub/build.gradle.kts
-          grep -F 'versionCode = 10430' glasses-hub/build.gradle.kts
-          grep -F 'versionName = "1.4.30"' glasses-hub/build.gradle.kts
-          test -z "$(git status --porcelain | awk '{print $2}' | grep -v '^glasses-hub/' || true)"
-
-      - name: Apply exact bounded diagnostic patch
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          from pathlib import Path
-          import shutil,os,hashlib,json,xml.etree.ElementTree as ET
-          root=Path.cwd().resolve(); target=root/'glasses-hub'; assert target.parent==root
-          backup=Path(os.environ['RUNNER_TEMP'])/'unused-phone-baseline-glasses-module'
-          assert not backup.exists(); target.rename(backup)
-          shutil.copytree('../GlassesSource/glasses-hub',target)
-          inputs=Path('../CandidatePatch/.github/candidates')
-          for name,digest in {'nexus-spp-diagnostic.patch':'54e6f1f76de0666a10b0e6c7add0cda07c0302b374f20f888615a32cb5ee864e','spp-diagnostic-source-verification.json':'916f522324de1b2aac8ef01038a5e64f52af20c8bb12e65cd533c4d07b4adf59','verify-spp-diagnostic-artifact.py':'4996157f7b285bfe969da733714e7938bb548b6a0e1a17d711c1c8aa22fcdaea','diagnostic_apk_manifest_guard.py':'a49d8238e27d8fd6c371ebc79a1e6e4791af6f527411d06669294aea517ad136','diagnostic-baseline-manifests.json':'f6a155f57e8c59a300277bca0952f8f729ef6db59b6169a9c34b7e8cae3caab6'}.items():
-              assert hashlib.sha256((inputs/name).read_bytes()).hexdigest()==digest,name
-          for module in ['phone-hub','glasses-hub']:
-              Path('../'+module+'-baseline-manifest.xml').write_bytes((Path(module)/'src/main/AndroidManifest.xml').read_bytes())
-          PY
-          git apply --check ../CandidatePatch/.github/candidates/nexus-spp-diagnostic.patch
-          git apply ../CandidatePatch/.github/candidates/nexus-spp-diagnostic.patch
-          python - <<'PY'
-          from pathlib import Path
-          import hashlib,json,xml.etree.ElementTree as ET
-          proof=json.loads(Path('../CandidatePatch/.github/candidates/spp-diagnostic-source-verification.json').read_text())
-          for row in proof['files']:
-              assert hashlib.sha256(Path(row['path']).read_bytes().replace(b'\r\n',b'\n')).hexdigest()==row['sha256'],row['path']
-          for module in ['phone-hub','glasses-hub']:
-              before=ET.parse('../'+module+'-baseline-manifest.xml').getroot();after=ET.parse(Path(module)/'src/main/AndroidManifest.xml').getroot()
-              assert [x.attrib for x in before if x.tag.startswith(('uses-permission','permission'))]==[x.attrib for x in after if x.tag.startswith(('uses-permission','permission'))]
-              out=Path(module)/'src/main/assets/buildground-spp-diagnostic.json';out.parent.mkdir(parents=True,exist_ok=True)
-              out.write_text(json.dumps({'build_label':'SPP_DIAG_01_20261101','source_commit':'0552dad2d93d2c070a7ffb653c1550d37c15382f','patch_sha256':proof['patch_sha256'],'call':'UNSUPPORTED','physical_validation':'NOT_RUN'})+'\n')
-          PY
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -301,162 +51,202 @@ jobs:
           java-version: '21'
 
       - name: Use hosted Android SDK with previously accepted licenses
+        shell: bash
         run: |
           set -euo pipefail
-          test -n "$ANDROID_HOME"
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Run reviewed tests before decoding any key
+      - name: Rebuild exact Relay 1.2.8 source
+        shell: bash
         run: |
           set -euo pipefail
-          chmod +x gradlew
-          destination=phone-hub/src/test/java/com/anezium/rokidbus/phone
-          cp ../CandidatePatch/.github/candidates/SppPhoneRegression.kt "$destination/SppPhoneRegression.kt"
-          cat > "$destination/SppPhoneOwnershipRegressionTest.kt" <<'KOTLIN'
-          package com.anezium.rokidbus.phone
-          class SppPhoneOwnershipRegressionTest {
-              @org.junit.Test fun sevenChecks() { main() }
-          }
-          KOTLIN
-          cp ../CandidatePatch/.github/candidates/CxrOwnerLifecycleRegression.kt "$destination/CxrOwnerLifecycleRegression.kt"
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          inputs=Path('RelayInputs/.github/candidates')
+          for name,digest in {"relay-lost-notice-20261202.patch": "b2ee0025eac323bd7dbf29850e5d0c814a51c2af44dbf7dd17c545a58ddbe355", "relay-129-20261202.json": "2e3648f54c5adeeb919f13d275909415885eed18183556b906441f57b5a03591"}.items():
+              assert hashlib.sha256((inputs/name).read_bytes()).hexdigest()==digest,name
+          rec=json.loads((inputs/'relay-129-20261202.json').read_text())
+          for name,digest in rec['scripts'].items():
+              assert hashlib.sha256(Path('BuildGround/.github/scripts',name).read_bytes()).hexdigest()==digest,name
+          PY
+          python BuildGround/.github/scripts/apply-relay-122-fifo.py RokidNexus
+          python BuildGround/.github/scripts/apply-relay-123-instant-path.py RokidNexus
+          python BuildGround/.github/scripts/apply-relay-124-control-link-notice.py RokidNexus
+
           python - <<'PY'
           from pathlib import Path
-          destination=Path('phone-hub/src/test/java/com/anezium/rokidbus/phone')
-          # Relocate implementation-identical helper copies into the test module. Production
-          # helpers stay internal to their own modules; no duplicate release FQCN is created.
-          for source,name in [('../CxrGlobal/lib/src/main/java/com/example/cxrglobal/CxrBindingOwner.kt','OwnerRegressionBinding.kt'),('phone-hub/src/main/java/com/anezium/rokidbus/phone/CxrRecoveryPolicy.kt','OwnerRegressionPolicy.kt')]:
-              text=Path(source).read_text(encoding='utf-8')
-              first,rest=text.split('\n',1)
-              assert first in ['package com.example.cxrglobal','package com.anezium.rokidbus.phone']
-              (destination/name).write_text('package com.buildground.ownerregression\n'+rest,encoding='utf-8')
-          PY
-          cat > "$destination/CxrOwnerLifecycleRegressionTest.kt" <<'KOTLIN'
-          package com.anezium.rokidbus.phone
-          class CxrOwnerLifecycleRegressionTest {
-              @org.junit.Test fun nineteenChecks() { com.buildground.ownerregression.main() }
-          }
-          KOTLIN
-          cat > "$RUNNER_TEMP/candidate-repositories.init.gradle" <<'GRADLE'
-          gradle.settingsEvaluated { settings ->
-              def allowed = ['dl.google.com', 'maven.google.com', 'repo.maven.apache.org', 'repo1.maven.org', 'plugins.gradle.org', 'maven.rokid.com']
-              settings.dependencyResolutionManagement.repositories.removeAll { repository ->
-                  repository.hasProperty('url') && repository.url.scheme != 'file' && !allowed.contains(repository.url.host)
-              }
-              settings.dependencyResolutionManagement.repositories.maven {
-                  url = uri('https://jitpack.io')
-                  content { includeVersion('com.github.Flyfish233', 'spake2-java', '1.0.5') }
-              }
-          }
-          GRADLE
-          ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :phone-hub:testDebugUnitTest --tests '*LocalGlassesApkPolicyTest' --tests '*LocalGlassesTransferBoundaryTest' --tests '*SppPhoneOwnershipRegressionTest' --tests '*CxrOwnerLifecycleRegressionTest'
-          python - <<'PY'
-          import pathlib, xml.etree.ElementTree as ET
-          reports = list(pathlib.Path('phone-hub/build/test-results/testDebugUnitTest').glob('TEST-*LocalGlasses*.xml'))
-          assert len(reports) == 2
-          roots = [ET.parse(p).getroot() for p in reports]
-          assert sum(int(x.get('tests')) for x in roots) == 12
-          assert all(int(x.get('failures')) == int(x.get('errors')) == int(x.get('skipped')) == 0 for x in roots)
-          spp = ET.parse('phone-hub/build/test-results/testDebugUnitTest/TEST-com.anezium.rokidbus.phone.SppPhoneOwnershipRegressionTest.xml').getroot()
-          assert spp.get('failures') == '0' and spp.get('errors') == '0'
-          assert (spp.findtext('system-out') or '').count('PASS ') == 7
-          owner=ET.parse('phone-hub/build/test-results/testDebugUnitTest/TEST-com.anezium.rokidbus.phone.CxrOwnerLifecycleRegressionTest.xml').getroot()
-          assert all(int(owner.get(k,'0'))==0 for k in ['failures','errors','skipped'])
-          assert (owner.findtext('system-out') or '').count('PASS ')==19
-          print('All 38 checks passed: 12 policy/boundary, 7 SPP ownership, 19 single-owner lifecycle checks.')
+          p = Path('RokidNexus/plugins/relay/build.gradle.kts')
+          text = p.read_text(encoding='utf-8')
+          if text.count('versionCode = 10') != 1 or text.count('versionName = "1.2.1"') != 1:
+              raise SystemExit('Expected exact Relay 1.2.1 version baseline once')
+          text = text.replace('versionCode = 10', 'versionCode = 17', 1)
+          text = text.replace('versionName = "1.2.1"', 'versionName = "1.2.8"', 1)
+          p.write_text(text, encoding='utf-8')
           PY
 
-      - name: Verify ten navigation regression checks before signing
+          runtime='RokidNexus/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeRuntime.kt'
+          listener='RokidNexus/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNotificationListener.kt'
+          control='RokidNexus/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/NotificationControl.kt'
+          client='RokidNexus/bus-client/src/main/java/com/anezium/rokidbus/client/plugin/NexusPluginClient.kt'
+          test='RokidNexus/bus-client/src/test/java/com/anezium/rokidbus/client/plugin/NexusPluginClientTest.kt'
+          gradle='RokidNexus/plugins/relay/build.gradle.kts'
+
+          grep -F 'versionCode = 17' "$gradle"
+          grep -F 'versionName = "1.2.8"' "$gradle"
+          grep -F 'RelayCoalescingQueue' "$runtime"
+          grep -F 'fun prewarm() = onMain' "$runtime"
+          grep -F 'private fun ensureClient()' "$runtime"
+          grep -F 'resetExchangeState()' "$runtime"
+          grep -F 'runtime.prewarm()' "$listener"
+          grep -F 'listener?.resumeBand()' "$control"
+          grep -F 'LinkStateBits.CXR_CONTROL_UP or LinkStateBits.SPP_DATA_UP' "$client"
+          grep -F 'text notice is available on CXR control even when SPP is asleep' "$test"
+          grep -F 'notice availability is false only when both control links are down' "$test"
+          test -f RokidNexus/plugins/relay/src/test/java/com/anezium/rokidbus/plugin/relay/RelayCoalescingQueueTest.kt
+
+          unexpected="$(git -C RokidNexus status --porcelain | awk '{print $2}' | grep -Ev '^(plugins/relay/|bus-client/)' || true)"
+          if [[ -n "$unexpected" ]]; then
+            echo '::error::Unexpected generated changes outside Relay/bus-client:'
+            printf '%s\n' "$unexpected"
+            exit 1
+          fi
+
+      - name: Verify 1.2.8 source, apply the lost notice fix, set 1.2.9
+        shell: bash
         run: |
           set -euo pipefail
-          destination=glasses-hub/src/test/java/com/anezium/rokidbus/glasses
-          cp ../GlassesPatch/.github/candidates/LauncherRegression.kt "$destination/LauncherRegression.kt"
-          cat > "$destination/LauncherNavigationRegressionTest.kt" <<'KOTLIN'
-          package com.anezium.rokidbus.glasses
-          class LauncherNavigationRegressionTest {
-              @org.junit.Test fun tenChecks() { main() }
-          }
-          KOTLIN
+          cat > "$RUNNER_TEMP/relay_check.py" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          rec=json.loads(Path('RelayInputs/.github/candidates/relay-129-20261202.json').read_text())
+          lf=lambda p: hashlib.sha256(Path('RokidNexus',p).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
+          if sys.argv[1]=='before':
+              for path,digest in rec['relay_128_source'].items(): assert lf(path)==digest,path
+          for path,row in rec['files'].items(): assert lf(path)==row[sys.argv[1]],path
+          print('Relay source verified:',sys.argv[1])
+          PY
+          python "$RUNNER_TEMP/relay_check.py" before
+          patch="$PWD/RelayInputs/.github/candidates/relay-lost-notice-20261202.patch"
+          manifest=RokidNexus/plugins/relay/src/main/AndroidManifest.xml
+          before="$(sha256sum "$manifest")"
+          git -C RokidNexus apply --check "$patch"
+          git -C RokidNexus apply "$patch"
+          python "$RUNNER_TEMP/relay_check.py" after
+          test "$(sha256sum "$manifest")" = "$before"
+          gradle=RokidNexus/plugins/relay/build.gradle.kts
+          test "$(grep -c 'versionCode = 17' "$gradle")" -eq 1
+          test "$(grep -c 'versionName = "1.2.8"' "$gradle")" -eq 1
+          sed -i 's/versionCode = 17/versionCode = 18/; s/versionName = "1.2.8"/versionName = "1.2.9"/' "$gradle"
+
+      - name: Run bus-client and Relay unit tests
+        shell: bash
+        working-directory: RokidNexus
+        run: |
+          set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :glasses-hub:testDebugUnitTest --tests com.anezium.rokidbus.glasses.LauncherNavigationRegressionTest
-          python - <<'PY'
-          import pathlib, xml.etree.ElementTree as ET
-          file = pathlib.Path('glasses-hub/build/test-results/testDebugUnitTest/TEST-com.anezium.rokidbus.glasses.LauncherNavigationRegressionTest.xml')
-          root = ET.parse(file).getroot()
-          assert root.get('failures') == '0' and root.get('errors') == '0'
-          assert (root.findtext('system-out') or '').count('PASS ') == 10
-          print('10 navigation regression checks PASS')
-          PY
+          ./gradlew :bus-client:testDebugUnitTest :plugin-relay:testDebugUnitTest -PskipCxrGlobal=true
 
-      - name: Run fifteen diagnostic contract tests before signing
+      - name: Require the new policy test to have run
+        shell: bash
+        working-directory: RokidNexus
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :shared:testDebugUnitTest --tests com.anezium.rokidbus.shared.SppDiagnosticsTest
           python - <<'PY'
           import xml.etree.ElementTree as ET
-          r=ET.parse('shared/build/test-results/testDebugUnitTest/TEST-com.anezium.rokidbus.shared.SppDiagnosticsTest.xml').getroot()
-          assert r.get('tests')=='15' and all(r.get(k)=='0' for k in ['failures','errors','skipped'])
+          r=ET.parse('plugins/relay/build/test-results/testDebugUnitTest/TEST-com.anezium.rokidbus.plugin.relay.RelayNoticeReplayPolicyTest.xml').getroot()
+          assert all(r.get(k)=='0' for k in ['failures','errors','skipped'])
+          assert any('lost only past the contract lifetime' in c.get('name') for c in r.iter('testcase'))
           PY
 
-      - name: Build and verify candidate using existing release key
+      - name: Build unsigned debug smoke APK
+        shell: bash
+        working-directory: RokidNexus
+        run: ./gradlew :plugin-relay:assembleDebug -PskipCxrGlobal=true
+
+      - name: Decode permanent BuildGround release key
+        shell: bash
         env:
           NEXUS_RELEASE_KEYSTORE_B64: ${{ secrets.NEXUS_RELEASE_KEYSTORE_B64 }}
-          NEXUS_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.NEXUS_RELEASE_KEYSTORE_PASSWORD }}
-          NEXUS_RELEASE_KEY_ALIAS: ${{ secrets.NEXUS_RELEASE_KEY_ALIAS }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.NEXUS_RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.NEXUS_RELEASE_KEY_ALIAS }}
         run: |
           set -euo pipefail
           test -n "$NEXUS_RELEASE_KEYSTORE_B64"
-          test -n "$NEXUS_RELEASE_KEYSTORE_PASSWORD"
-          test -n "$NEXUS_RELEASE_KEY_ALIAS"
-          export NEXUS_RELEASE_KEYSTORE="$RUNNER_TEMP/nexus-release.keystore"
+          test -n "$RELEASE_KEYSTORE_PASSWORD"
+          test -n "$RELEASE_KEY_ALIAS"
+          keystore="$RUNNER_TEMP/nexus-release.keystore"
           umask 077
-          trap 'rm -f "$NEXUS_RELEASE_KEYSTORE"' EXIT
-          printf '%s' "$NEXUS_RELEASE_KEYSTORE_B64" | base64 --decode > "$NEXUS_RELEASE_KEYSTORE"
+          printf '%s' "$NEXUS_RELEASE_KEYSTORE_B64" | base64 --decode > "$keystore"
+          {
+            echo "NEXUS_RELEASE_KEYSTORE=$keystore"
+            echo "NEXUS_RELEASE_KEYSTORE_PASSWORD=$RELEASE_KEYSTORE_PASSWORD"
+            echo "NEXUS_RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify permanent BuildGround certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected='55:B2:21:85:39:2B:8C:1F:08:4C:3D:EC:58:BB:0F:34:2E:CE:71:02:28:95:56:AE:23:CA:DE:E6:CC:EC:20:97'
+          details="$(keytool -list -v -keystore "$NEXUS_RELEASE_KEYSTORE" -storepass "$NEXUS_RELEASE_KEYSTORE_PASSWORD" -alias "$NEXUS_RELEASE_KEY_ALIAS")"
+          actual="$(printf '%s\n' "$details" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1)"
+          test "$actual" = "$expected"
+
+      - name: Build signed Relay 1.2.9 APK
+        shell: bash
+        working-directory: RokidNexus
+        run: ./gradlew :plugin-relay:assembleRelease -PskipCxrGlobal=true
+
+      - name: Verify APK and write candidate records
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir='RokidNexus/plugins/relay/build/outputs/apk/release'
+          mapfile -t files < <(find "$dir" -maxdepth 1 -type f -name '*.apk' -print)
+          test "${#files[@]}" -eq 1
+          apk="$RUNNER_TEMP/relay129/relay-phone-1.2.9-candidate.apk"
+          mkdir -p "$RUNNER_TEMP/relay129"
+          cp "${files[0]}" "$apk"
+
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           expected='55b22185392b8c1f084c3dec58bb0f342ece7102289556ae23cadee6ccec2097'
-          certificate="$(keytool -list -v -keystore "$NEXUS_RELEASE_KEYSTORE" -storepass:env NEXUS_RELEASE_KEYSTORE_PASSWORD -alias "$NEXUS_RELEASE_KEY_ALIAS")"
-          digest="$(printf '%s\n' "$certificate" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
+          output="$("$apksigner" verify --print-certs "$apk" 2>&1)"
+          digest="$(printf '%s\n' "$output" | sed -nE 's/.*[Ss][Hh][Aa]-256 digest:[[:space:]]*([0-9A-Fa-f:]+).*/\1/p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
           test "$digest" = "$expected"
-          chmod +x gradlew
-          mkdir -p "$RUNNER_TEMP/spp-diagnostic-pair"
-          export PAIR_OUT="$RUNNER_TEMP/spp-diagnostic-pair"
-          ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :glasses-hub:assembleRelease
-          mapfile -t apks < <(find glasses-hub/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk')
-          test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" "$PAIR_OUT/NEXUS_GLASSES_SPP_DIAGNOSTIC_2026-11-01.apk"
-          python ../CandidatePatch/.github/candidates/verify-spp-diagnostic-artifact.py glasses-hub "$PAIR_OUT/NEXUS_GLASSES_SPP_DIAGNOSTIC_2026-11-01.apk" "$PAIR_OUT"
-          export GLASSES_SHA="$(sha256sum "$PAIR_OUT/NEXUS_GLASSES_SPP_DIAGNOSTIC_2026-11-01.apk" | cut -d' ' -f1)"
-          python - <<'PY'
-          from pathlib import Path
-          import os,re,hashlib,json
-          p=Path('phone-hub/src/main/java/com/anezium/rokidbus/phone/LocalGlassesApkPolicy.kt')
-          s=p.read_text();old='bffde442763cb71471a41b5d050f8b4a6832612567e3b80748d094f55002de03';new=os.environ['GLASSES_SHA']
-          assert re.fullmatch('[0-9a-f]{64}',new) and s.count(old)==1
-          before=hashlib.sha256(p.read_bytes()).hexdigest()
-          p.write_text(s.replace(old,new))
-          receipt={'glasses_signed_sha256':new,'policy_before_sha256':before,'policy_after_sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'change':'exact CANDIDATE_SHA only; package/version/signer/recovery unchanged'}
-          Path(os.environ['PAIR_OUT'],'phone-picker-pin.json').write_text(json.dumps(receipt,indent=2)+'\n')
+
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          badging="$("$aapt" dump badging "$apk" | head -n 1)"
+          printf '%s\n' "$badging" | grep -F "name='com.anezium.rokidbus.plugin.relay'"
+          printf '%s\n' "$badging" | grep -F "versionCode='18'"
+          printf '%s\n' "$badging" | grep -F "versionName='1.2.9'"
+
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c 4 "$apk"
+          python - "$apk" <<'PY'
+          import re,sys,zipfile
+          z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None
+          dex=b''.join(z.read(n) for n in z.namelist() if re.fullmatch(r'classes\d*\.dex',n))
+          for token in [b'close_never_reported',b'showQueued']: assert token in dex,token
           PY
-          ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :phone-hub:testDebugUnitTest --tests '*LocalGlassesApkPolicyTest'
-          ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :phone-hub:assembleRelease
-          mapfile -t apks < <(find phone-hub/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk')
-          test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" "$PAIR_OUT/NEXUS_PHONE_04_SPP_DIAGNOSTIC_2026-11-01.apk"
-          python ../CandidatePatch/.github/candidates/verify-spp-diagnostic-artifact.py phone-hub "$PAIR_OUT/NEXUS_PHONE_04_SPP_DIAGNOSTIC_2026-11-01.apk" "$PAIR_OUT"
-          cp ../CandidatePatch/.github/candidates/spp-diagnostic-source-verification.json "$PAIR_OUT/"
-          (cd "$PAIR_OUT" && sha256sum *.apk > SHA256SUMS)
-          printf '%s\n' 'SPP DIAGNOSTIC ONLY. Install nothing until Glasses baseline/recovery compatibility is checked. No physical PASS. Phone04 picker accepts exactly the Glasses APK in this pair. Existing-dot Call UNSUPPORTED. Do not uninstall/delete data or change security settings. Rollback files remain separately preserved.' > "$PAIR_OUT/README.txt"
+          printf '%s\n' "$output" > "$RUNNER_TEMP/relay129/signature.txt"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/relay129/badging.txt"
+          "$aapt" dump permissions "$apk" > "$RUNNER_TEMP/relay129/permissions.txt"
+          cp RelayInputs/.github/candidates/relay-129-20261202.json "$RUNNER_TEMP/relay129/"
+          (cd "$RUNNER_TEMP/relay129" && sha256sum *.apk > SHA256SUMS)
 
-      - name: Remove temporary release key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/nexus-release.keystore"
-
-      - name: Upload signed candidate and verification records only
+      - name: Upload signed candidate and records only
         uses: actions/upload-artifact@v4
         with:
-          name: nexus-spp-diagnostic-pair-20261101
-          path: ${{ runner.temp }}/spp-diagnostic-pair/
+          name: relay-1.2.9-candidate-20261202
+          path: ${{ runner.temp }}/relay129/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Remove decoded keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/nexus-release.keystore"

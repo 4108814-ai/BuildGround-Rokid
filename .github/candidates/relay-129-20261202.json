@@ -1,0 +1,35 @@
+{
+  "note": "SHA-256 of LF-normalized bytes.",
+  "upstream": "be1bb54a2cbdbc6655011e242fa931910abcb090",
+  "scripts_commit": "47315b87d7ba7045dba1eb73ef2cc80b4c07b768",
+  "scripts": {
+    "apply-relay-122-fifo.py": "86f74672c0719707fb9f57ae0b63ab29aee1e60b92842e88932e28a3853cac3f",
+    "apply-relay-123-instant-path.py": "7c9bb64d242cf2ddcc95aa642dba607b2317b5602fd7f52987624126b64521f9",
+    "apply-relay-124-control-link-notice.py": "8483aabaedbcf401ed4f7ebf5545f977a757d2e0daa3b49508abca3885e64436"
+  },
+  "relay_128_source": {
+    "bus-client/src/main/java/com/anezium/rokidbus/client/plugin/NexusPluginClient.kt": "2452cf501446809670f2aadd032532aa4196362ddda61527817a9b42a70af5a7",
+    "bus-client/src/test/java/com/anezium/rokidbus/client/plugin/NexusPluginClientTest.kt": "9e7c03fff0c825c601829d21bd003f9b11ee3f86453e41ddf8c9a5bc07217142",
+    "plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/NotificationControl.kt": "fb5009b274df74025194a75b1038f420a63d09c6ab36d50ab7b35650117b6a4e",
+    "plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeRuntime.kt": "1e546c0cab62e1f9f3a641ae57aba4d1ad57b32514c755b5011ecc2db9f4fb5f",
+    "plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNotificationListener.kt": "9f6a65b9899b482d2c4a7dd6cd53161be45abee7a4a118718de7f50e4dbeb748",
+    "plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayCoalescingQueue.kt": "f5aa36b80ae1a1c116f5f4ab92d511707b891422e8ab68927d8f829e04b2a00e",
+    "plugins/relay/src/test/java/com/anezium/rokidbus/plugin/relay/RelayCoalescingQueueTest.kt": "9ac12a85a549d6da95f3222b8805c3605de9f694a998345e1f4b9a5f8899ba24"
+  },
+  "patch_sha256": "b2ee0025eac323bd7dbf29850e5d0c814a51c2af44dbf7dd17c545a58ddbe355",
+  "files": {
+    "plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicy.kt": {
+      "before": "c905f01e2890dbc902ea493e4f95d83dd45da4222c2490d3a7f2cedf9940c0c2",
+      "after": "f2a254e4d3ad6f8a4ce86fdaa4fdf44561aaf7fd48f40caa75f40b9bb0a4f603"
+    },
+    "plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeRuntime.kt": {
+      "before": "1e546c0cab62e1f9f3a641ae57aba4d1ad57b32514c755b5011ecc2db9f4fb5f",
+      "after": "f1d34d82842168d53aa6e308aadb6956926274e67669abd51deb94002bcd3c3d"
+    },
+    "plugins/relay/src/test/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicyTest.kt": {
+      "before": "dc80fb560572ecdf5729d2375e1f83168086d200fead6bda210b844d4465ecb5",
+      "after": "785b8b7ed6c4aedf06211bea2eee4436fe64113060491fdc9c4fa0f113bd6a1e"
+    }
+  },
+  "hardware_validation": "NOT_RUN"
+}

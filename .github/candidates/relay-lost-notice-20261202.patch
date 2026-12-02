@@ -1,0 +1,98 @@
+diff --git a/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicy.kt b/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicy.kt
+index 508f479..6562743 100644
+--- a/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicy.kt
++++ b/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicy.kt
+@@ -1,15 +1,26 @@
+ package com.anezium.rokidbus.plugin.relay
+ 
+ import com.anezium.rokidbus.client.PluginRegistrationResult
++import com.anezium.rokidbus.shared.NoticeSurfaceContract
+ 
+ internal const val REPLAY_WINDOW_MS = 120_000L
+ 
++/** Past the contract's own lifetime cap, with room for a close that is still in flight. */
++internal const val ACTIVE_NOTICE_LOST_MS = NoticeSurfaceContract.MAX_LIFETIME_MS + 30_000L
++
+ internal fun pendingShowAgeMs(startedAtMs: Long, nowMs: Long): Long =
+     if (nowMs >= startedAtMs) nowMs - startedAtMs else 0L
+ 
+ internal fun isReplayWindowExpired(startedAtMs: Long, nowMs: Long): Boolean =
+     pendingShowAgeMs(startedAtMs, nowMs) >= REPLAY_WINDOW_MS
+ 
++/**
++ * Only the glasses report a close, so if Nexus stops there with a notice up the report never
++ * comes. Nothing sent to the band for this long means no band can still be waiting on it.
++ */
++internal fun isActiveNoticeLost(lastSentAtMs: Long, nowMs: Long): Boolean =
++    pendingShowAgeMs(lastSentAtMs, nowMs) >= ACTIVE_NOTICE_LOST_MS
++
+ internal fun shouldAbandonPendingShow(
+     timerGeneration: Int,
+     activeGeneration: Int,
+diff --git a/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeRuntime.kt b/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeRuntime.kt
+index e1d65d1..adab8f0 100644
+--- a/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeRuntime.kt
++++ b/plugins/relay/src/main/java/com/anezium/rokidbus/plugin/relay/RelayNoticeRuntime.kt
+@@ -54,6 +54,7 @@ internal class RelayNoticeRuntime(context: Context) : NexusPluginCallbacks {
+     private var pendingPartial: NexusNoticeUpdate? = null
+     private var updateDrainScheduled = false
+     private var lastNoticeMessageAtMs = Long.MIN_VALUE
++    private var activeNoticeSentAtMs = 0L
+     private var sendDeadlineMs: Long? = null
+     private var transitioningReply: ReplyRepository.PendingReply? = null
+     private var transitionGeneration = 0
+@@ -106,6 +107,9 @@ internal class RelayNoticeRuntime(context: Context) : NexusPluginCallbacks {
+                 TAG,
+                 "showQueued id=${reply.id.take(8)} coalesced=$coalesced depth=${showBacklog.size}",
+             )
++            if (activeNotice && isActiveNoticeLost(activeNoticeSentAtMs, SystemClock.elapsedRealtime())) {
++                finishCurrentAndAdvance("close_never_reported")
++            }
+             return@onMain
+         }
+ 
+@@ -266,6 +270,7 @@ internal class RelayNoticeRuntime(context: Context) : NexusPluginCallbacks {
+             pendingShowWasBlocked = false
+             activeNotice = true
+             lastNoticeMessageAtMs = SystemClock.uptimeMillis()
++            activeNoticeSentAtMs = SystemClock.elapsedRealtime()
+             if (wasBlocked) Log.i(TAG, "showReplayed generation=$showGeneration delayMs=$delayMs")
+             readNoticeAloud(reply)
+         } else {
+@@ -616,6 +621,7 @@ internal class RelayNoticeRuntime(context: Context) : NexusPluginCallbacks {
+         } ?: return
+         val result = client?.updateNotice(update)
+         lastNoticeMessageAtMs = SystemClock.uptimeMillis()
++        activeNoticeSentAtMs = SystemClock.elapsedRealtime()
+         if (result != NexusSdkResult.SENT) Log.i(TAG, "notice update result=$result")
+         if (essentialUpdates.isNotEmpty() || pendingPartial != null) scheduleUpdateDrain()
+     }
+diff --git a/plugins/relay/src/test/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicyTest.kt b/plugins/relay/src/test/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicyTest.kt
+index a3c91e0..b3748b5 100644
+--- a/plugins/relay/src/test/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicyTest.kt
++++ b/plugins/relay/src/test/java/com/anezium/rokidbus/plugin/relay/RelayNoticeReplayPolicyTest.kt
+@@ -1,6 +1,7 @@
+ package com.anezium.rokidbus.plugin.relay
+ 
+ import com.anezium.rokidbus.client.PluginRegistrationResult
++import com.anezium.rokidbus.shared.NoticeSurfaceContract
+ import org.junit.Assert.assertFalse
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
+@@ -15,6 +16,16 @@ class RelayNoticeReplayPolicyTest {
+         assertFalse(isReplayWindowExpired(startedAtMs, startedAtMs - 1L))
+     }
+ 
++    @Test
++    fun `a notice whose close never arrives is lost only past the contract lifetime`() {
++        val sentAtMs = 1_000L
++
++        assertFalse(isActiveNoticeLost(sentAtMs, sentAtMs + NoticeSurfaceContract.MAX_LIFETIME_MS))
++        assertFalse(isActiveNoticeLost(sentAtMs, sentAtMs + ACTIVE_NOTICE_LOST_MS - 1L))
++        assertTrue(isActiveNoticeLost(sentAtMs, sentAtMs + ACTIVE_NOTICE_LOST_MS))
++        assertFalse(isActiveNoticeLost(sentAtMs, sentAtMs - 1L))
++    }
++
+     @Test
+     fun `an old generation cannot abandon the current pending show`() {
+         val startedAtMs = 1_000L
