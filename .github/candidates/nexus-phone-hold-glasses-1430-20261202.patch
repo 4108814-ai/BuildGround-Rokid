@@ -1,0 +1,77 @@
+diff --git a/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesAppUpdateState.kt b/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesAppUpdateState.kt
+index 24e4334..f7e56de 100644
+--- a/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesAppUpdateState.kt
++++ b/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesAppUpdateState.kt
+@@ -3,6 +3,7 @@ package com.anezium.rokidbus.phone
+ internal sealed interface GlassesAppUpdateState {
+     data object Unknown : GlassesAppUpdateState
+ 
++    /** Nothing to offer: the installed version is the latest one, or the newer release is on hold. */
+     data class UpToDate(
+         val installed: NexusSemVersion,
+         val latest: NexusSemVersion,
+@@ -15,6 +16,9 @@ internal sealed interface GlassesAppUpdateState {
+ }
+ 
+ internal object GlassesAppUpdatePolicy {
++    /** Releases this build must not offer: moving from 1.4.26 to them cannot be undone. A newer release is offered again. */
++    private val HELD = setOf("1.4.27", "1.4.28", "1.4.29", "1.4.30")
++
+     fun compare(
+         installedVersionName: String?,
+         latestRelease: NexusReleaseAsset?,
+@@ -36,7 +40,7 @@ internal object GlassesAppUpdatePolicy {
+             ?: return GlassesAppUpdateState.Unknown
+         val latest = latestVersionName?.let(NexusSemVersion::parse)
+             ?: return GlassesAppUpdateState.Unknown
+-        return if (latest > installed) {
++        return if (latest > installed && latest.toString() !in HELD) {
+             GlassesAppUpdateState.UpdateAvailable(installed, latest)
+         } else {
+             GlassesAppUpdateState.UpToDate(installed, latest)
+diff --git a/phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusPhoneState.kt b/phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusPhoneState.kt
+index 43c00e7..9984c03 100644
+--- a/phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusPhoneState.kt
++++ b/phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusPhoneState.kt
+@@ -465,7 +465,11 @@ internal object NexusPhoneState {
+         }
+ 
+     fun glassesInstalledStatusLabel(): String? = when (val state = glassesAppUpdateState) {
+-        is GlassesAppUpdateState.UpToDate -> "v${state.installed}, up to date"
++        is GlassesAppUpdateState.UpToDate -> if (state.latest > state.installed) {
++            "v${state.installed}, v${state.latest} on hold"
++        } else {
++            "v${state.installed}, up to date"
++        }
+         is GlassesAppUpdateState.UpdateAvailable -> null
+         GlassesAppUpdateState.Unknown -> when {
+             installedGlassesVersionName != null -> "v$installedGlassesVersionName, installed"
+diff --git a/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesAppUpdateStateTest.kt b/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesAppUpdateStateTest.kt
+index c64728c..09fd469 100644
+--- a/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesAppUpdateStateTest.kt
++++ b/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesAppUpdateStateTest.kt
+@@ -46,6 +46,24 @@ class GlassesAppUpdateStateTest {
+         )
+     }
+ 
++    @Test
++    fun `held glasses releases are not offered and keep the known versions`() {
++        listOf("1.4.27", "1.4.28", "1.4.29", "1.4.30").forEach { held ->
++            assertEquals(
++                GlassesAppUpdateState.UpToDate(NexusSemVersion(1, 4, 26), NexusSemVersion.parse(held)!!),
++                GlassesAppUpdatePolicy.compareVersionNames("1.4.26", held),
++            )
++        }
++    }
++
++    @Test
++    fun `a release newer than the held ones is offered again`() {
++        assertEquals(
++            GlassesAppUpdateState.UpdateAvailable(NexusSemVersion(1, 4, 26), NexusSemVersion(1, 4, 31)),
++            GlassesAppUpdatePolicy.compareVersionNames("1.4.26", "1.4.31"),
++        )
++    }
++
+     @Test
+     fun `missing or unparseable versions remain unknown`() {
+         val latest = release(NexusSemVersion(1, 0, 1))

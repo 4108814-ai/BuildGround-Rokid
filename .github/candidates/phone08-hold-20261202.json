@@ -1,0 +1,19 @@
+{
+  "note": "SHA-256 of LF-normalized bytes. Phone07 composition plus this patch only.",
+  "patch_sha256": "ef579d306156678c47fd4593bd2d16f6d87217573379e4d82de7e4caaa5322b8",
+  "files": {
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesAppUpdateState.kt": {
+      "before": "3ed650e47fd01de6d254db1b1686fcc5fea97bb782cbde90e23ffcc044f106a5",
+      "after": "de92a651ecb3e36394ff5cc3a135a5e48e6fcd9a2334bf9c510791848feec5cc"
+    },
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusPhoneState.kt": {
+      "before": "d0ea35c4e9828ceb9c876f7902bf5e0ca936126ccb583dfa05ae48443a95d5a4",
+      "after": "b550a840c02f1af8d9e87801f73f46725303bdd6f07871b589b0a988f0c47657"
+    },
+    "phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesAppUpdateStateTest.kt": {
+      "before": "1e65a85a9bff6cb2a8e648dc5a8b7a882e3e80cdc20f64d7725851303591c185",
+      "after": "6cb0e995c788bbdcc4716ac0b5fdc3edb5f30af4bc464f75099b881c885ff442"
+    }
+  },
+  "hardware_validation": "NOT_RUN"
+}

@@ -1,4 +1,4 @@
-name: BuildGround Phone07 signed candidate (Phone06 + reopen Nexus on the Glasses)
+name: BuildGround Phone08 signed candidate (Phone07 + Glasses update hold)
 on:
   workflow_dispatch:
 
@@ -6,12 +6,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: buildground-phone07-reopen
+  group: buildground-phone08-hold
   cancel-in-progress: false
 
 jobs:
   candidate:
-    if: github.repository == '4108814-ai/BuildGround-Rokid' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/candidate/nexus-phone07-reopen-20261202' && github.run_attempt == '1'
+    if: github.repository == '4108814-ai/BuildGround-Rokid' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/candidate/nexus-phone08-hold-20261202' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -59,6 +59,8 @@ jobs:
             .github/candidates/phone06-updater-20261202.json
             .github/candidates/nexus-phone-glasses-reopen-20261202.patch
             .github/candidates/phone07-reopen-20261202.json
+            .github/candidates/nexus-phone-hold-glasses-1430-20261202.patch
+            .github/candidates/phone08-hold-20261202.json
           sparse-checkout-cone-mode: false
 
       - name: Check out CxrGlobal 0.2.3
@@ -366,6 +368,34 @@ jobs:
           python "$RUNNER_TEMP/reopen_check.py" after
           cmp phone-hub/src/main/AndroidManifest.xml "$RUNNER_TEMP/phone-manifest-before-reopen.xml"
 
+      - name: Hold Glasses 1.4.27-1.4.30 back from the update offer
+        run: |
+          set -euo pipefail
+          inputs="$GITHUB_WORKSPACE/UpdaterInputs/.github/candidates"
+          cat > "$RUNNER_TEMP/hold_check.py" <<'PY'
+          from pathlib import Path
+          import hashlib,json,os,sys
+          inputs=Path(os.environ['GITHUB_WORKSPACE'])/'UpdaterInputs/.github/candidates'
+          for name,digest in {'nexus-phone-hold-glasses-1430-20261202.patch':'ef579d306156678c47fd4593bd2d16f6d87217573379e4d82de7e4caaa5322b8','phone08-hold-20261202.json':'a68c5170e917fd1a025383ac0b6610f0eaf9721280fd9be5ebf2305d40a18044'}.items():
+              assert hashlib.sha256((inputs/name).read_bytes()).hexdigest()==digest,name
+          rec=json.loads((inputs/'phone08-hold-20261202.json').read_text())
+          lf=lambda p: hashlib.sha256(Path(p).read_bytes().replace(b'\r\n',b'\n')).hexdigest()
+          for path,row in rec['files'].items(): assert lf(path)==row[sys.argv[1]],path
+          if sys.argv[1]=='after':
+              out=Path('phone-hub/src/main/assets/buildground-spp-diagnostic.json')
+              label=json.loads(out.read_text())
+              assert label['phone_build']=='PHONE_07_REOPEN_20261202'
+              label.update({'phone_build':'PHONE_08_HOLD_20261202','hold_patch_sha256':rec['patch_sha256'],'hold_commit':os.environ['GITHUB_SHA']})
+              out.write_text(json.dumps(label)+'\n')
+          print('Hold sources verified:',sys.argv[1])
+          PY
+          python "$RUNNER_TEMP/hold_check.py" before
+          cp phone-hub/src/main/AndroidManifest.xml "$RUNNER_TEMP/phone-manifest-before-hold.xml"
+          git apply --check "$inputs/nexus-phone-hold-glasses-1430-20261202.patch"
+          git apply "$inputs/nexus-phone-hold-glasses-1430-20261202.patch"
+          python "$RUNNER_TEMP/hold_check.py" after
+          cmp phone-hub/src/main/AndroidManifest.xml "$RUNNER_TEMP/phone-manifest-before-hold.xml"
+
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
@@ -501,6 +531,24 @@ jobs:
           assert r.get('tests')=='9' and all(r.get(k)=='0' for k in ['failures','errors','skipped'])
           PY
 
+      - name: Run eight glasses update state tests before signing
+        run: |
+          set -euo pipefail
+          set +e
+          ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :phone-hub:testDebugUnitTest --tests com.anezium.rokidbus.phone.GlassesAppUpdateStateTest > "$RUNNER_TEMP/hold-tests.log" 2>&1
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/hold-tests.log"
+          if [ "$code" -ne 0 ]; then
+            { grep -E '^> Task .* FAILED|^e: |Test > .* FAILED|tests completed' "$RUNNER_TEMP/hold-tests.log" || true; } | head -n 8 | cut -c1-180 | sed 's/^/::error::/'
+            exit "$code"
+          fi
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          r=ET.parse('phone-hub/build/test-results/testDebugUnitTest/TEST-com.anezium.rokidbus.phone.GlassesAppUpdateStateTest.xml').getroot()
+          assert r.get('tests')=='8' and all(r.get(k)=='0' for k in ['failures','errors','skipped'])
+          PY
+
       - name: Run the reopen switch test (Robolectric, informational)
         continue-on-error: true
         run: |
@@ -525,8 +573,8 @@ jobs:
           digest="$(printf '%s\n' "$certificate" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
           test "$digest" = "$expected"
           chmod +x gradlew
-          mkdir -p "$RUNNER_TEMP/phone07"
-          export PAIR_OUT="$RUNNER_TEMP/phone07"
+          mkdir -p "$RUNNER_TEMP/phone08"
+          export PAIR_OUT="$RUNNER_TEMP/phone08"
           # Phone04 pins the already delivered DIAG01 Glasses APK; no Glasses APK is built here.
           export GLASSES_SHA=c7fa1cba492116645dcd9f22f6a3340d35a526f7244d32d17605daaca54a137e
           python - <<'PY'
@@ -544,11 +592,11 @@ jobs:
           ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :phone-hub:assembleRelease
           mapfile -t apks < <(find phone-hub/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk')
           test "${#apks[@]}" -eq 1
-          cp "${apks[0]}" "$PAIR_OUT/NEXUS_PHONE_07_REOPEN_2026-12-02.apk"
-          python ../CandidatePatch/.github/candidates/verify-spp-diagnostic-artifact.py phone-hub "$PAIR_OUT/NEXUS_PHONE_07_REOPEN_2026-12-02.apk" "$PAIR_OUT"
-          cp ../CandidatePatch/.github/candidates/spp-diagnostic-source-verification.json "$GITHUB_WORKSPACE/UpdaterInputs/.github/candidates/phone06-updater-20261202.json" "$GITHUB_WORKSPACE/UpdaterInputs/.github/candidates/phone07-reopen-20261202.json" "$PAIR_OUT/"
+          cp "${apks[0]}" "$PAIR_OUT/NEXUS_PHONE_08_HOLD_2026-12-02.apk"
+          python ../CandidatePatch/.github/candidates/verify-spp-diagnostic-artifact.py phone-hub "$PAIR_OUT/NEXUS_PHONE_08_HOLD_2026-12-02.apk" "$PAIR_OUT"
+          cp ../CandidatePatch/.github/candidates/spp-diagnostic-source-verification.json "$GITHUB_WORKSPACE/UpdaterInputs/.github/candidates/phone06-updater-20261202.json" "$GITHUB_WORKSPACE/UpdaterInputs/.github/candidates/phone07-reopen-20261202.json" "$GITHUB_WORKSPACE/UpdaterInputs/.github/candidates/phone08-hold-20261202.json" "$PAIR_OUT/"
           (cd "$PAIR_OUT" && sha256sum *.apk > SHA256SUMS)
-          printf '%s\n' 'PHONE07 CANDIDATE: Phone06 plus automatic reopening of Nexus on the Glasses when SPP drops while CXR works (off switch in Settings). Phone only. No physical PASS. It opens Nexus on the display, up to three times per outage. The cause of the stop on the Glasses is not fixed. Phone rollback: Phone06 91930455.' > "$PAIR_OUT/README.txt"
+          printf '%s\n' 'PHONE08 CANDIDATE: Phone07 plus a hold on Glasses 1.4.27-1.4.30 in the update offer (settings, home screen, gear dot). Phone only. No physical PASS. A newer Glasses release is offered again. Phone rollback: Phone07 b2015b14.' > "$PAIR_OUT/README.txt"
 
       - name: Remove temporary release key
         if: always()
@@ -557,7 +605,7 @@ jobs:
       - name: Upload signed candidate and verification records only
         uses: actions/upload-artifact@v4
         with:
-          name: nexus-phone07-reopen-20261202
-          path: ${{ runner.temp }}/phone07/
+          name: nexus-phone08-hold-20261202
+          path: ${{ runner.temp }}/phone08/
           if-no-files-found: error
           retention-days: 14
