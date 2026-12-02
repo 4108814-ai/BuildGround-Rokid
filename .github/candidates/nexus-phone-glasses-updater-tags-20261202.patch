@@ -1,0 +1,116 @@
+diff --git a/phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusReleaseAssetResolver.kt b/phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusReleaseAssetResolver.kt
+index 74ad5de..27eaa89 100644
+--- a/phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusReleaseAssetResolver.kt
++++ b/phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusReleaseAssetResolver.kt
+@@ -3,9 +3,20 @@ package com.anezium.rokidbus.phone
+ import java.net.URL
+ import org.json.JSONArray
+ 
+-internal enum class NexusReleaseArtifact(val assetPrefix: String) {
++internal enum class NexusReleaseArtifact(
++    val assetPrefix: String,
++    private val dedicatedTagPrefix: String? = null,
++) {
+     PHONE("nexus-phone"),
+-    GLASSES("nexus-glasses"),
++
++    // Glasses-only releases are published under their own tags, between shared app releases.
++    GLASSES("nexus-glasses", dedicatedTagPrefix = "nexus-glasses-v"),
++    ;
++
++    fun versionFromTag(tag: String): NexusSemVersion? =
++        NexusSemVersion.fromAppTag(tag)
++            ?: dedicatedTagPrefix?.takeIf(tag::startsWith)
++                ?.let { prefix -> NexusSemVersion.parse(tag.removePrefix(prefix)) }
+ }
+ 
+ internal data class NexusReleaseAsset(
+@@ -28,7 +39,7 @@ internal object NexusReleaseAssetResolver {
+             for (index in 0 until releases.length()) {
+                 val release = releases.optJSONObject(index) ?: continue
+                 if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue
+-                val version = NexusSemVersion.fromAppTag(release.optString("tag_name")) ?: continue
++                val version = artifact.versionFromTag(release.optString("tag_name")) ?: continue
+                 val expectedAssetName = "${artifact.assetPrefix}-$version.apk"
+                 val assets = release.optJSONArray("assets") ?: continue
+                 for (assetIndex in 0 until assets.length()) {
+diff --git a/phone-hub/src/test/java/com/anezium/rokidbus/phone/NexusUpdateCheckerTest.kt b/phone-hub/src/test/java/com/anezium/rokidbus/phone/NexusUpdateCheckerTest.kt
+index b4b388b..15afeb7 100644
+--- a/phone-hub/src/test/java/com/anezium/rokidbus/phone/NexusUpdateCheckerTest.kt
++++ b/phone-hub/src/test/java/com/anezium/rokidbus/phone/NexusUpdateCheckerTest.kt
+@@ -194,6 +194,75 @@ class NexusUpdateCheckerTest {
+         assertEquals("cd".repeat(32), release?.sha256)
+     }
+ 
++    private fun releaseJson(tag: String, vararg assets: String, extra: String = ""): String =
++        """{"tag_name": "$tag"$extra, "assets": [${assets.joinToString { name ->
++            """{"name": "$name", "browser_download_url": "https://example.com/$name",
++                "digest": "sha256:${"ef".repeat(32)}"}"""
++        }}]}"""
++
++    @Test
++    fun `glasses resolver accepts dedicated glasses tags and picks the newest across both schemes`() {
++        val body = listOf(
++            releaseJson("nexus-glasses-v1.4.30", "nexus-glasses-1.4.30.apk"),
++            releaseJson("v1.4.26", "nexus-phone-1.4.26.apk"),
++            releaseJson("nexus-glasses-v1.4.9", "nexus-glasses-1.4.9.apk"),
++            releaseJson("v1.4.18", "nexus-glasses-1.4.18.apk", "nexus-phone-1.4.18.apk"),
++        ).joinToString(prefix = "[", postfix = "]")
++
++        val glasses = NexusReleaseAssetResolver.parseLatest(body, NexusReleaseArtifact.GLASSES)
++
++        assertEquals(NexusSemVersion(1, 4, 30), glasses?.version)
++        assertEquals("https://example.com/nexus-glasses-1.4.30.apk", glasses?.apkUrl)
++        assertEquals("ef".repeat(32), glasses?.sha256)
++    }
++
++    @Test
++    fun `a newer bare app tag still wins over an older dedicated glasses tag`() {
++        val body = listOf(
++            releaseJson("nexus-glasses-v1.4.30", "nexus-glasses-1.4.30.apk"),
++            releaseJson("v1.5.0", "nexus-glasses-1.5.0.apk"),
++        ).joinToString(prefix = "[", postfix = "]")
++
++        assertEquals(
++            NexusSemVersion(1, 5, 0),
++            NexusReleaseAssetResolver.parseLatest(body, NexusReleaseArtifact.GLASSES)?.version,
++        )
++    }
++
++    @Test
++    fun `dedicated glasses tags never change phone updates or app history`() {
++        val body = listOf(
++            releaseJson(
++                "nexus-glasses-v9.0.0",
++                "nexus-phone-9.0.0.apk",
++                extra = """, "body": "Glasses notes." """,
++            ),
++            releaseJson("v1.4.26", "nexus-phone-1.4.26.apk", extra = """, "body": "Phone notes." """),
++        ).joinToString(prefix = "[", postfix = "]")
++
++        assertEquals("1.4.26", NexusUpdateChecker.parseLatestAppRelease(body)?.versionName)
++        assertEquals(
++            listOf("1.4.26"),
++            NexusReleaseAssetResolver.parseAppHistory(body).map(NexusAppReleaseNote::versionName),
++        )
++    }
++
++    @Test
++    fun `malformed, unpublished or mismatched dedicated glasses releases are ignored`() {
++        val body = listOf(
++            releaseJson("nexus-glasses-v1.4", "nexus-glasses-1.4.apk"),
++            releaseJson("nexus-glasses-1.4.40", "nexus-glasses-1.4.40.apk"),
++            releaseJson("my-nexus-glasses-v1.4.41", "nexus-glasses-1.4.41.apk"),
++            releaseJson("nexus-glasses-v1.4.42-rc1", "nexus-glasses-1.4.42-rc1.apk"),
++            releaseJson("nexus-glasses-v1.4.43", "nexus-glasses-1.4.44.apk"),
++            releaseJson("nexus-glasses-v1.4.45", "nexus-glasses-1.4.45.apk", extra = ", \"draft\": true"),
++            releaseJson("nexus-glasses-v1.4.46", "nexus-glasses-1.4.46.apk", extra = ", \"prerelease\": true"),
++            releaseJson("nexus-phone-v1.4.47", "nexus-glasses-1.4.47.apk"),
++        ).joinToString(prefix = "[", postfix = "]")
++
++        assertNull(NexusReleaseAssetResolver.parseLatest(body, NexusReleaseArtifact.GLASSES))
++    }
++
+     @Test
+     fun `signature mismatch install failure gives release reinstall guidance`() {
+         val message = selfUpdateInstallFailureMessage(

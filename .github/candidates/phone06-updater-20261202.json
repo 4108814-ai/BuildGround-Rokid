@@ -1,0 +1,16 @@
+{
+  "note": "SHA-256 of LF-normalized bytes. Phone04 composition plus this patch only.",
+  "patch_sha256": "f7e4efeac5307222ef1f74d34b9b59cb57262bca2f05de10ef6fd6fa81887d55",
+  "picker_glasses_sha256": "c7fa1cba492116645dcd9f22f6a3340d35a526f7244d32d17605daaca54a137e",
+  "files": {
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/NexusReleaseAssetResolver.kt": {
+      "before": "424e2c2cc78b4e1bb2c78a48993fef725239276f79294c5055a0eb90499b5459",
+      "after": "bb4d4e9ee27eed0b871f47a7fe898f67eec86206561fcf9aa72cfa2342510452"
+    },
+    "phone-hub/src/test/java/com/anezium/rokidbus/phone/NexusUpdateCheckerTest.kt": {
+      "before": "9181122f86a8fc9540fbe720017ee678a8dde4da0be8634ffe0c91cbdaefb00d",
+      "after": "fcd34af105a00bf0942be21e2decc67bb8ffb5f7e85a298e88c405cc13c562a3"
+    }
+  },
+  "hardware_validation": "NOT_RUN"
+}
