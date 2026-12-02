@@ -149,7 +149,30 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :bus-client:testDebugUnitTest :plugin-relay:testDebugUnitTest -PskipCxrGlobal=true
+          cat > "$RUNNER_TEMP/candidate-repositories.init.gradle" <<'GRADLE'
+          gradle.settingsEvaluated { settings ->
+              def allowed = ['dl.google.com', 'maven.google.com', 'repo.maven.apache.org', 'repo1.maven.org', 'plugins.gradle.org', 'maven.rokid.com']
+              settings.dependencyResolutionManagement.repositories.removeAll { repository ->
+                  repository.hasProperty('url') && repository.url.scheme != 'file' && !allowed.contains(repository.url.host)
+              }
+              settings.dependencyResolutionManagement.repositories.maven {
+                  url = uri('https://jitpack.io')
+                  content { includeVersion('com.github.Flyfish233', 'spake2-java', '1.0.5') }
+              }
+          }
+          GRADLE
+          set +e
+          ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :bus-client:testDebugUnitTest :plugin-relay:testDebugUnitTest -PskipCxrGlobal=true > "$RUNNER_TEMP/relay-tests.log" 2>&1
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/relay-tests.log"
+          if [ "$code" -ne 0 ]; then
+            # Public annotations: failing task, cause lines and failed test names only.
+            { grep -E '^> Task .* FAILED|^e: |> Could not|Test > .* FAILED|tests completed' "$RUNNER_TEMP/relay-tests.log" || true; } | head -n 8 | cut -c1-180 | sed 's/^/::error::/'
+            { grep -A6 'What went wrong' "$RUNNER_TEMP/relay-tests.log" || true; } | head -n 7 | tr '\n' ' ' | cut -c1-600 | sed 's/^/::error::/'
+            echo
+            exit "$code"
+          fi
 
       - name: Require the new policy test to have run
         shell: bash
@@ -166,7 +189,7 @@ jobs:
       - name: Build unsigned debug smoke APK
         shell: bash
         working-directory: RokidNexus
-        run: ./gradlew :plugin-relay:assembleDebug -PskipCxrGlobal=true
+        run: ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :plugin-relay:assembleDebug -PskipCxrGlobal=true
 
       - name: Decode permanent BuildGround release key
         shell: bash
@@ -200,7 +223,7 @@ jobs:
       - name: Build signed Relay 1.2.9 APK
         shell: bash
         working-directory: RokidNexus
-        run: ./gradlew :plugin-relay:assembleRelease -PskipCxrGlobal=true
+        run: ./gradlew --no-daemon --max-workers=2 --init-script "$RUNNER_TEMP/candidate-repositories.init.gradle" :plugin-relay:assembleRelease -PskipCxrGlobal=true
 
       - name: Verify APK and write candidate records
         shell: bash
