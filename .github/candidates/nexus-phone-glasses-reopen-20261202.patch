@@ -1,0 +1,333 @@
+diff --git a/phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt b/phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt
+index 34bb28a..f3952b9 100644
+--- a/phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt
++++ b/phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt
+@@ -22,6 +22,7 @@ import android.content.pm.PackageManager
+ import android.net.wifi.WifiManager
+ import android.os.Build
+ import android.os.Binder
++import android.media.AudioManager
+ import android.os.Handler
+ import android.os.IBinder
+ import android.os.Looper
+@@ -309,6 +310,9 @@ class BusHubService : Service() {
+     @Volatile private var cxrConnected = false
+     @Volatile private var glassBtConnected = false
+     @Volatile private var glassesWorn = false
++    /** Last wear state the glasses reported on this link; null until they report one. */
++    @Volatile private var glassesWearReport: Boolean? = null
++    private val glassesReopenPolicy = GlassesReopenPolicy()
+     @Volatile private var glassesAppInstallState: GlassesAppInstallState = GlassesAppInstallState.Unknown
+     private var glassesAppOperationSequence = 0L
+     private var activeGlassesAppOperationId: Long? = null
+@@ -522,7 +526,10 @@ class BusHubService : Service() {
+             localGlassesGeneration.incrementAndGet()
+             cxrConnected = connected
+             if (connected) wakeSppRetry("cxr_up")
+-            if (!connected) glassesWorn = false
++            if (!connected) {
++                glassesWorn = false
++                glassesWearReport = null
++            }
+             log("CXR-L connected=$connected")
+             notifyLinkState()
+             if (!connected) failActiveGlassesAppOperation("Connection to the glasses was lost.")
+@@ -535,7 +542,10 @@ class BusHubService : Service() {
+         override fun onGlassBtConnected(connected: Boolean) {
+             localGlassesGeneration.incrementAndGet()
+             glassBtConnected = connected
+-            if (!connected) glassesWorn = false
++            if (!connected) {
++                glassesWorn = false
++                glassesWearReport = null
++            }
+             log("Hi Rokid glass BT connected=$connected")
+             if (connected) wakeSppRetry("glass_bt_up")
+             notifyLinkState()
+@@ -552,6 +562,7 @@ class BusHubService : Service() {
+ 
+         override fun onGlassWearingStatus(wearing: Boolean) {
+             glassesWorn = wearing
++            glassesWearReport = wearing
+             log("Glasses wearing=$wearing")
+             if (wearing) wakeSppRetry("glasses_worn")
+             notifyLinkState()
+@@ -987,6 +998,7 @@ class BusHubService : Service() {
+         cxrConnected = false
+         glassBtConnected = false
+         glassesWorn = false
++        glassesWearReport = null
+         closeSocket()
+         notifyLinkState()
+         log("Hub stopped; SPP socket and CXR-L session released")
+@@ -4457,6 +4469,7 @@ class BusHubService : Service() {
+                     sppSessions.install(installed)
+                     diagnosticPhoneRing.record(SppDiagnostics.Event.CLIENT_INSTALL_END)
+                     backoffMs = 1_000L
++                    glassesReopenPolicy.onSppUp(SystemClock.elapsedRealtime())
+                     log("SPP connected")
+                     notifyLinkState()
+                     diagnosticPhoneRing.record(SppDiagnostics.Event.CLIENT_READ)
+@@ -4470,15 +4483,34 @@ class BusHubService : Service() {
+                     val retired = currentSession
+                     if (retired != null) sppSessions.retire(retired)
+                     else runCatching { current?.close() }
++                    glassesReopenPolicy.onSppDown(SystemClock.elapsedRealtime())
+                     notifyLinkState()
+                 }
+                 waitForSppRetry(backoffMs)
++                maybeReopenNexusOnGlasses()
+                 val retryCeilingMs = if (glassBtConnected) 2_000L else 30_000L
+                 backoffMs = (backoffMs * 2).coerceAtMost(retryCeilingMs)
+             }
+         }, "rokidbus-spp").apply { isDaemon = true }.start()
+     }
+ 
++    /** SPP keeps failing while CXR works: Nexus is not serving on the glasses, so open it there. */
++    private fun maybeReopenNexusOnGlasses() {
++        if (!hubEnabled || sppLoopStop || !GlassesReopenSettingsStore(this).isEnabled()) return
++        val installing = synchronized(glassesAppOperationLock) { activeGlassesAppOperationId != null }
++        val audio = getSystemService(AudioManager::class.java)
++        val inCall = audio != null && audio.mode != AudioManager.MODE_NORMAL
++        val open = glassesReopenPolicy.shouldOpen(
++            nowMs = SystemClock.elapsedRealtime(),
++            controlUp = isCxrUp() && !installing,
++            inCall = inCall,
++            worn = glassesWearReport,
++        )
++        if (!open) return
++        log("SPP down with CXR up; reopening Nexus on the glasses")
++        cxrRecoveryHandler.post { if (hubEnabled && !sppLoopStop) openGlassesAppOnLens() }
++    }
++
+     private fun readSppLoop(activeSocket: BluetoothSocket) {
+         val input = activeSocket.inputStream
+         while (true) {
+@@ -4532,6 +4564,7 @@ class BusHubService : Service() {
+             cxrConnected = false
+             glassBtConnected = false
+             glassesWorn = false
++            glassesWearReport = null
+             notifyLinkState()
+         }
+     }
+diff --git a/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesReopenPolicy.kt b/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesReopenPolicy.kt
+new file mode 100644
+index 0000000..8e5c8a2
+--- /dev/null
++++ b/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesReopenPolicy.kt
+@@ -0,0 +1,55 @@
++package com.anezium.rokidbus.phone
++
++/**
++ * Decides when the phone may reopen Nexus on the glasses after the SPP server there went away.
++ *
++ * The phone reaches the glasses over CXR and Bluetooth, yet SPP keeps failing: Nexus is not running
++ * there. Opening it over CXR restores SPP. Never during a call, never more than [MAX_ATTEMPTS] times
++ * until SPP has held for [STABLE_UP_MS], so a Nexus that dies at once cannot take over the display.
++ */
++internal class GlassesReopenPolicy {
++    private var downSinceMs = NONE
++    private var upSinceMs = NONE
++    private var quietSinceMs = NONE
++    private var lastAttemptMs = NONE
++    private var attempts = 0
++
++    @Synchronized fun onSppUp(nowMs: Long) {
++        downSinceMs = NONE
++        upSinceMs = nowMs
++    }
++
++    @Synchronized fun onSppDown(nowMs: Long) {
++        if (downSinceMs != NONE) return
++        if (upSinceMs != NONE && nowMs - upSinceMs >= STABLE_UP_MS) {
++            attempts = 0
++            lastAttemptMs = NONE
++        }
++        upSinceMs = NONE
++        downSinceMs = nowMs
++    }
++
++    /** True once per permitted attempt; the caller must then open Nexus exactly once. */
++    @Synchronized fun shouldOpen(nowMs: Long, controlUp: Boolean, inCall: Boolean, worn: Boolean?): Boolean {
++        if (downSinceMs == NONE || !controlUp || inCall || worn == false) {
++            quietSinceMs = NONE
++            return false
++        }
++        if (quietSinceMs == NONE) quietSinceMs = nowMs
++        if (nowMs - downSinceMs < DOWN_BEFORE_OPEN_MS || nowMs - quietSinceMs < QUIET_BEFORE_OPEN_MS) return false
++        if (attempts >= MAX_ATTEMPTS) return false
++        if (lastAttemptMs != NONE && nowMs - lastAttemptMs < RETRY_MS[attempts - 1]) return false
++        attempts++
++        lastAttemptMs = nowMs
++        return true
++    }
++
++    companion object {
++        const val DOWN_BEFORE_OPEN_MS = 10_000L
++        const val QUIET_BEFORE_OPEN_MS = 10_000L
++        const val STABLE_UP_MS = 300_000L
++        const val MAX_ATTEMPTS = 3
++        private val RETRY_MS = longArrayOf(60_000L, 300_000L)
++        private const val NONE = Long.MIN_VALUE
++    }
++}
+diff --git a/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesReopenSettingsStore.kt b/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesReopenSettingsStore.kt
+new file mode 100644
+index 0000000..65efaed
+--- /dev/null
++++ b/phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesReopenSettingsStore.kt
+@@ -0,0 +1,23 @@
++package com.anezium.rokidbus.phone
++
++import android.content.Context
++import android.content.SharedPreferences
++
++/** The owner's switch for reopening Nexus on the glasses after the data link drops. On by default. */
++class GlassesReopenSettingsStore private constructor(
++    private val preferences: SharedPreferences,
++) {
++    constructor(context: Context) : this(
++        context.applicationContext.getSharedPreferences(NexusPhoneState.PREFS, Context.MODE_PRIVATE),
++    )
++
++    fun isEnabled(): Boolean = preferences.getBoolean(KEY_ENABLED, true)
++
++    fun setEnabled(enabled: Boolean) {
++        preferences.edit().putBoolean(KEY_ENABLED, enabled).apply()
++    }
++
++    companion object {
++        private const val KEY_ENABLED = "glasses_reopen_auto"
++    }
++}
+diff --git a/phone-hub/src/main/java/com/anezium/rokidbus/phone/SettingsActivity.kt b/phone-hub/src/main/java/com/anezium/rokidbus/phone/SettingsActivity.kt
+index b644030..4363abe 100644
+--- a/phone-hub/src/main/java/com/anezium/rokidbus/phone/SettingsActivity.kt
++++ b/phone-hub/src/main/java/com/anezium/rokidbus/phone/SettingsActivity.kt
+@@ -212,6 +212,15 @@ class SettingsActivity : Activity() {
+             addView(BusTheme.gap(this@SettingsActivity, 10))
+             addView(glassesRepairToggleRow(), NexusUi.block())
+             addView(BusTheme.gap(this@SettingsActivity, 10))
++            addView(
++                controlVisibilityRow(
++                    title = "Reopen Nexus automatically",
++                    subtitle = "Opens Nexus on the glasses when its data link drops",
++                    checked = GlassesReopenSettingsStore(this@SettingsActivity).isEnabled(),
++                ) { GlassesReopenSettingsStore(this@SettingsActivity).setEnabled(it) },
++                NexusUi.block(),
++            )
++            addView(BusTheme.gap(this@SettingsActivity, 10))
+             addView(glassesRepairNowRow(), NexusUi.block())
+             addView(BusTheme.gap(this@SettingsActivity, 10))
+             addView(
+diff --git a/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesReopenPolicyTest.kt b/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesReopenPolicyTest.kt
+new file mode 100644
+index 0000000..f5e943a
+--- /dev/null
++++ b/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesReopenPolicyTest.kt
+@@ -0,0 +1,70 @@
++package com.anezium.rokidbus.phone
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class GlassesReopenPolicyTest {
++    private val policy = GlassesReopenPolicy()
++
++    /** Polls like the SPP loop, every two seconds, and returns the times an open was allowed. */
++    private fun run(fromMs: Long, toMs: Long, up: Boolean = true, call: Boolean = false, worn: Boolean? = null) =
++        (fromMs..toMs step 2_000L).filter { policy.shouldOpen(it, up, call, worn) }
++
++    @Test fun `opens once after SPP has been down long enough`() {
++        policy.onSppDown(0)
++        assertEquals(listOf(10_000L), run(0, 60_000))
++    }
++
++    @Test fun `does nothing while SPP is up`() {
++        policy.onSppUp(0)
++        assertTrue(run(0, 900_000).isEmpty())
++    }
++
++    @Test fun `repeated failed connects do not restart the down timer`() {
++        policy.onSppDown(0)
++        policy.onSppDown(8_000)
++        assertEquals(listOf(10_000L), run(0, 60_000))
++    }
++
++    @Test fun `waits for the call to end and a quiet interval after it`() {
++        policy.onSppDown(0)
++        assertTrue(run(0, 120_000, call = true).isEmpty())
++        assertEquals(listOf(132_000L), run(122_000, 160_000))
++    }
++
++    @Test fun `stays silent when CXR is down or the glasses report not worn`() {
++        policy.onSppDown(0)
++        assertTrue(run(0, 60_000, up = false).isEmpty())
++        assertTrue(run(60_000, 120_000, worn = false).isEmpty())
++        assertEquals(listOf(132_000L), run(122_000, 160_000, worn = true))
++    }
++
++    @Test fun `stops after three attempts with growing pauses`() {
++        policy.onSppDown(0)
++        assertEquals(listOf(10_000L, 70_000L, 370_000L), run(0, 3_600_000))
++    }
++
++    @Test fun `a link that dies quickly keeps the spent budget`() {
++        policy.onSppDown(0)
++        assertEquals(3, run(0, 400_000).size)
++        policy.onSppUp(400_000)
++        policy.onSppDown(431_000)
++        assertTrue(run(431_000, 900_000).isEmpty())
++    }
++
++    @Test fun `a stable link restores the budget`() {
++        policy.onSppDown(0)
++        assertEquals(3, run(0, 400_000).size)
++        policy.onSppUp(400_000)
++        policy.onSppDown(700_000)
++        assertEquals(listOf(710_000L), run(700_000, 720_000))
++    }
++
++    @Test fun `never allows two opens at the same instant`() {
++        policy.onSppDown(0)
++        assertTrue(policy.shouldOpen(10_000, true, false, null) || policy.shouldOpen(20_000, true, false, null))
++        assertFalse(policy.shouldOpen(20_000, true, false, null))
++    }
++}
+diff --git a/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesReopenSettingsStoreTest.kt b/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesReopenSettingsStoreTest.kt
+new file mode 100644
+index 0000000..2b4757d
+--- /dev/null
++++ b/phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesReopenSettingsStoreTest.kt
+@@ -0,0 +1,28 @@
++package com.anezium.rokidbus.phone
++
++import android.content.Context
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.RuntimeEnvironment
++
++@RunWith(RobolectricTestRunner::class)
++class GlassesReopenSettingsStoreTest {
++    @Test
++    fun `automatic reopen is on by default and persists owner changes`() {
++        val context = RuntimeEnvironment.getApplication()
++        context.getSharedPreferences(NexusPhoneState.PREFS, Context.MODE_PRIVATE)
++            .edit()
++            .clear()
++            .commit()
++        val store = GlassesReopenSettingsStore(context)
++
++        assertTrue(store.isEnabled())
++        store.setEnabled(false)
++        assertFalse(GlassesReopenSettingsStore(context).isEnabled())
++        store.setEnabled(true)
++        assertTrue(GlassesReopenSettingsStore(context).isEnabled())
++    }
++}

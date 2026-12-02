@@ -1,0 +1,21 @@
+{
+  "note": "SHA-256 of LF-normalized bytes. Phone06 composition plus this patch only.",
+  "patch_sha256": "7c11604cb2f9b423d11e7bdd0314adfbafaf57b52f7706dd111571e27c4fd2af",
+  "files": {
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/BusHubService.kt": {
+      "before": "6decb685abe1fed93d84abc96ea1f2366926c9e9b6ec34a5f6f52822efa030b2",
+      "after": "33efcf1dc56a4bd950f4d4a0e367ca8bf3983acc257dae0378d7538162cfc537"
+    },
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/SettingsActivity.kt": {
+      "before": "98944293e065706b180112a8319a3fc6a0ccad91128c40846d911a56ab803543",
+      "after": "0a93a5f5908b9ee6641d97143a8392d11e8ed875dd2544fd2b9e5ee4d8654fa0"
+    }
+  },
+  "new_files": {
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesReopenPolicy.kt": "e88633411eb05e3313abcf78983667474c6d2b8efa05c1bf0128c10a1d271b6e",
+    "phone-hub/src/main/java/com/anezium/rokidbus/phone/GlassesReopenSettingsStore.kt": "f7a840725e055148dbe7f4b69d4efeca359feb3876a0a3a054ee304559ea30be",
+    "phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesReopenPolicyTest.kt": "64adda9667d52165325ed14b5d10f47cca6ecebce8ee905012de59a0536438a3",
+    "phone-hub/src/test/java/com/anezium/rokidbus/phone/GlassesReopenSettingsStoreTest.kt": "8c87558c93a70014e2672e7179d9b8859c0e68ef369f1a62e0034198e8d95f84"
+  },
+  "hardware_validation": "NOT_RUN"
+}
